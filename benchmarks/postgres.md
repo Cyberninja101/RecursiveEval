@@ -2,6 +2,18 @@
 
 Build one local Docker environment that can run task packages from Ronald and Calvin and evaluate candidates from Jeff’s agent container. The benchmark owns execution, measurement, and grading. Task authors own the workloads, correctness rules, and service targets.
 
+## Run the local verification smoke test
+
+Start Docker, then run from the repository root with Python 3.11 or newer.
+
+```bash
+python3 -m envs.postgres.local_runner --spec envs/postgres/local_bench/smoke.json
+```
+
+The first invocation pulls pinned Postgres and builds a verifier image. Each trial runs Postgres and the verifier on one private Docker network with separate CPU and memory limits. The command emits an `allocbench.verify_run/1` JSON record with timings, per-scenario latency and goodput, and correctness checks. Add `--output result.json` to save the record as well. The runner cleans up trial containers, data volumes, and the network.
+
+This first slice supports steady-load `pgbench` trials from resolved JSON specs. The smoke fixture exercises the runtime. Task manifest loading, burst and fault scenarios, and the agent gateway are subsequent integration work. See the [Zenchang Postgres environment integration plan](zenchang-postgres-environment-integration-plan.md).
+
 ## Architecture
 
 ```mermaid
