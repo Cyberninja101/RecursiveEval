@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import math
@@ -262,8 +263,16 @@ class LocalDockerBench:
     """Bench backend with the same run(spec) entry point as Jeff's Docker backend."""
 
     def run(self, spec):
-        with _RUNNER_LOCK:
-            return self._run(spec)
+        # One trial at a time on this machine, across processes too (parallel DGM runs share the CPUs): a flock on
+        # a host-wide file, so concurrent runs never contaminate each other's latency measurements.
+        lock_path = os.environ.get("RECURSIVEEVAL_TRIAL_LOCK", os.path.join(tempfile.gettempdir(),
+                                                                            "recursiveeval-localdocker.lock"))
+        with _RUNNER_LOCK, open(lock_path, "a") as lock_file:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            try:
+                return self._run(spec)
+            finally:
+                fcntl.flock(lock_file, fcntl.LOCK_UN)
 
     def _run(self, spec):
         try:
