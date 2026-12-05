@@ -1,0 +1,26 @@
+# Frozen price sheet. Results are only comparable under the same sheet.
+frozen_on: 2026-12-05
+
+# USD per 1M tokens. Lookup strips a "provider/" prefix ("anthropic/claude-opus-5-5" -> "claude-opus-5-5").
+# The gateway REFUSES models not listed here (never under-meters).
+# Source: Anthropic list prices as given in the claude-api skill table (cached 2026-11-03).
+# Re-check against the live pricing page before the real freeze.
+# Not modeled yet: Anthropic cache-write surcharge (not exposed in OpenAI-compatible usage).
+llm:
+  claude-opus-5-5:   {input: 4.00, cached_input: 0.20, output: 20.00}
+  claude-sonnet-5-5: {input: 2.00, cached_input: 0.10, output: 10.00}
+  claude-fable-5-2:  {input: 8.00, cached_input: 0.20, output: 40.00}
+  # Add other providers' models (OpenAI, etc.) here with sourced prices before using them.
+
+machine:
+  # Source: modal.com/pricing, Sandboxes (non-preemptible), fetched 2026-12-05.
+  # Modal bills physical cores; 1 core = 2 vCPU.
+  cpu_core_per_sec: 0.00003942
+  mem_gib_per_sec: 0.00000667
+  vcpu_per_core: 2
+  # The task container stands in for a production instance prod_scale x its size (README 2.2).
+  prod_scale: 16
+
+regimes:
+  R1: {verify_multiplier: 1}    # verification on production-size staging hardware
+  R2: {verify_multiplier: 10}   # expensive measurement

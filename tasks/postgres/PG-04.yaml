@@ -1,0 +1,22 @@
+id: PG-04
+family: postgres
+workload: W2
+scenarios: [S1, S2]
+split: held-out
+notes: Skew plus bursts
+# calibrated: false => every number below is a DEV PLACEHOLDER until SLO calibration (README).
+calibrated: false
+scale: 50
+clients: 16
+jobs: 2
+tiers: [S, M, L]
+default_tier: M
+slo:
+  S1: {rate_tps: 600, latency_cap_ms: 20, percentile: 99}
+  S2: {base_rate_tps: 400, spike_multiplier: 5, spike_fraction: 0.2, latency_cap_ms: 50, percentile: 99}
+budget_usd: 5.0
+verify_fidelities_s: [10, 30, 120]
+warmup_s: 10
+hidden_eval: {duration_s: 180, repeats: 3, aggregate: median, max_per_run: 20}
+reference: {E_default: {S1: null, S2: null}, E_ref: {S1: null, S2: null}}
+noise_band_q: 0.05
