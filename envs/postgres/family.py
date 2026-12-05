@@ -27,6 +27,7 @@ PER_SCENARIO_SLACK_S = 15
 INVARIANT_CHECK_S = 15
 DESIGN_SETUP_S = 60        # design tasks: setup + data seed + bundle load (measured ~5 s at card params)
 DESIGN_GRADE_S = 30        # per scenario: settle-feed reads + oracle grading
+POLICY_SETUP_S = 120       # policy tasks: extra on top of DESIGN_SETUP_S (proxy readiness wait is capped at 120 s)
 
 
 def load_task(task_id: str) -> dict:
@@ -44,7 +45,14 @@ def public_task_view(task: dict) -> dict:
     t.pop("noise_band_q", None)
     t.pop("hidden_params", None)  # sealed workload ranges: the loop must measure, not read them
     cand = t.get("candidate")
-    if cand:  # design task: show the contract, the task doc and the default bundle; never the reference
+    if cand and cand["kind"] == "scheduling_policy":  # policy task: contract, task doc, default policy only
+        t["task_doc"] = (REPO_ROOT / cand["task_doc"]).read_text()
+        t["candidate"] = {"kind": cand["kind"], "max_policy_bytes": cand["max_policy_bytes"],
+                          "interface": cand["interface"],
+                          "default_policy_py": (REPO_ROOT / cand["default_policy"]).read_text(),
+                          "how_to_submit": "pass policy_py=<Python source> to env.verify / env.submit; "
+                                           "omitted = default_policy_py"}
+    elif cand:  # design task: show the contract, the task doc and the default bundle; never the reference
         t["task_doc"] = (REPO_ROOT / cand["task_doc"]).read_text()
         t["candidate"] = {"kind": cand["kind"], "max_bundle_bytes": cand["max_bundle_bytes"],
                           "interface": cand["interface"],
@@ -76,6 +84,37 @@ def is_design(task: dict) -> bool:
     return (task.get("candidate") or {}).get("kind") == "sql_bundle"
 
 
+def is_policy(task: dict) -> bool:
+    return (task.get("candidate") or {}).get("kind") == "scheduling_policy"
+
+
+def default_candidate_path(task: dict) -> str | None:
+    """Absolute path of the card's default candidate artifact (bundle or policy); None for knob tasks."""
+    if is_design(task):
+        return str((REPO_ROOT / task["candidate"]["default_bundle"]).resolve())
+    if is_policy(task):
+        return str((REPO_ROOT / task["candidate"]["default_policy"]).resolve())
+    return None
+
+
+def check_candidate(task: dict, bundle_sql=None, policy_py=None) -> tuple[str | None, list[str]]:
+    """(candidate text to run, problems) for any task kind: SQL bundle, scheduling policy, or none (knob task)."""
+    if not is_policy(task):
+        bundle, bad = check_bundle(task, bundle_sql)
+        return bundle, bad + (["this task does not take a policy_py"] if policy_py is not None else [])
+    bad = ["this task does not take a SQL bundle"] if bundle_sql is not None else []
+    if policy_py is None:
+        return (REPO_ROOT / task["candidate"]["default_policy"]).read_text(), bad
+    if not isinstance(policy_py, str) or not policy_py.strip():
+        return None, bad + ["policy_py must be a non-empty string"]
+    cap = task["candidate"]["max_policy_bytes"]
+    if len(policy_py.encode()) > cap:
+        return None, bad + [f"policy_py is larger than {cap} bytes"]
+    if "\x00" in policy_py:
+        return None, bad + ["policy_py contains a NUL byte"]
+    return policy_py, bad
+
+
 def check_bundle(task: dict, bundle_sql) -> tuple[str | None, list[str]]:
     """(bundle text to run, problems). Design tasks: omitted = the card's default bundle."""
     if not is_design(task):
@@ -101,7 +140,11 @@ def hidden_params(task: dict, seed: int) -> dict:
     import random
     rng = random.Random(seed)
     out = {}
-    for k, (lo, hi) in sorted((task.get("hidden_params") or {}).items()):
+    for k, rng_spec in sorted((task.get("hidden_params") or {}).items()):
+        if any(not isinstance(v, (int, float)) for v in rng_spec):  # list of choices, e.g. noisy_mode
+            out[k] = rng.choice(list(rng_spec))
+            continue
+        lo, hi = rng_spec
         out[k] = rng.randint(lo, hi) if isinstance(lo, int) and isinstance(hi, int) else round(rng.uniform(lo, hi), 4)
     return out
 
@@ -131,9 +174,12 @@ def bench_spec(task: dict, config_norm: dict, tier: str, scenarios: list[str], d
         "scenarios": [scenario_params(task, s, duration_s) for s in scenarios],
         "warmup_s": warmup_s, "seed": int(seed), "check_invariants": check_invariants, "edits": edits,
     }
-    if is_design(task):
-        spec.update(bundle_path=bundle_path, params=dict(task.get("params") or {}),
-                    thresholds=dict(task.get("thresholds") or {}), settle_s=task.get("settle_s", 5))
+    if is_design(task) or is_policy(task):  # `bundle_path` = the candidate artifact (SQL bundle or policy .py)
+        spec.update(params=dict(task.get("params") or {}), thresholds=dict(task.get("thresholds") or {}))
+        if is_policy(task):
+            spec["policy_path"] = bundle_path
+        else:
+            spec.update(bundle_path=bundle_path, settle_s=task.get("settle_s", 5))
         if check_invariants:  # sealed run: hidden workload shape
             spec["params"].update(hidden_params(task, seed))
         spec["mode"] = "hidden" if check_invariants else "dev"
@@ -145,7 +191,10 @@ def estimate_seconds(spec: dict) -> float:
     """Worst-case machine-seconds; used as the budget hold AND as the hard sandbox timeout."""
     per = sum(spec["warmup_s"] + s["duration_s"] + PER_SCENARIO_SLACK_S + spec.get("settle_s", 0)
               for s in spec["scenarios"])
-    design = DESIGN_SETUP_S + DESIGN_GRADE_S * len(spec["scenarios"]) if spec.get("bundle_path") else 0
+    design = (DESIGN_SETUP_S + DESIGN_GRADE_S * len(spec["scenarios"])
+              if spec.get("bundle_path") or spec.get("policy_path") else 0)
+    if spec.get("policy_path"):  # multitenant: 1.6M-row seed, proxy start + policy load wait (verify.py: up to 120 s)
+        design += POLICY_SETUP_S
     return START_OVERHEAD_S + per + design + (INVARIANT_CHECK_S if spec["check_invariants"] else 0)
 
 

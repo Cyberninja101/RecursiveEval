@@ -44,6 +44,13 @@ These are single runs. Calibration per the README (5 repeats each, noise check V
 `E_default`/`E_ref`) is still to do. The reference only just meets 99% compliance, so the rate or
 cap may need loosening.
 
+**Known gap: hybrid vs. push-everything barely separates yet.** `bundles/push_all.sql` (copy every
+post to every follower, no celebrity exception) scores q = 1.00 on dev params and 0.98 with the
+largest hidden celebrity settings (`followee_alpha` 3.0, `celeb_post_permille` 300). Pushing does
+hurt posts (post p99 97 ms vs. 18 ms), but posts are only 15% of traffic, so E barely moves. With
+10k users the biggest celebrity has under 10k followers. To make the celebrity trade-off count:
+a bigger graph (50k–100k users), a lower read fraction, or a per-operation SLO on posts.
+
 Adversarial bundles tried, all caught: empty feeds (settled + freshness gates), fabricated ids
 (all G1 gates), posts delayed ~4 s behind a tick (freshness gate, 64% fresh), and a psql `\!` shell
 escape (fails to load as a syntax error).

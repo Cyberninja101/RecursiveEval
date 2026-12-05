@@ -205,6 +205,18 @@ def run_output_text(out: dict, scenarios: list[str]) -> str:
                 p = st[k]
                 lines.append(f"[{sid} {k}] {p['fresh']}/{p['n']} feeds complete; missing {p['missing']}, wrong "
                              f"{p['wrong']}, dup {p['dup']}, misordered {p['misordered']}, unanswered {p['unanswered']}")
+        # multitenant: per-op / per-tenant breakdown and proxy counters (no noisy-tenant label: measure it)
+        for op, b in (st.get("by_op") or {}).items():
+            lines.append(f"[{sid} op {op}] n {b.get('n_scheduled')}, good {b.get('n_good')}, p50 {b.get('p50_ms')} ms, "
+                         f"p99 {b.get('p99_ms')} ms, rejected {b.get('n_rejected', 0)}, failed {b.get('n_failed', 0)}")
+        for t, b in (st.get("by_tenant") or {}).items():
+            lines.append(f"[{sid} tenant {t}] good {100 * (b.get('slo_compliance') or 0):.1f}% of {b.get('n_scheduled')}, "
+                         f"cheap-op p99 {b.get('p99_cheap_ms')} ms, rejected {b.get('n_rejected', 0)}, "
+                         f"failed {b.get('n_failed', 0)}")
+        px = st.get("proxy") or {}
+        if px:
+            lines.append(f"[{sid} proxy] " + ", ".join(f"{k} {round(v, 3) if isinstance(v, float) else v}"
+                                                      for k, v in px.items() if isinstance(v, (int, float))))
         for c in st.get("checks") or []:
             lines.append(f"[{sid} check] {c['id']} {c['name']} = {c.get('value')} (threshold {c.get('threshold')}): "
                          f"{'ok' if c['passed'] else 'FAILED'}")
@@ -228,6 +240,9 @@ def run_output_text(out: dict, scenarios: list[str]) -> str:
         lines.append(f"[postgres log] {log['counts']}")
         lines += [f"[postgres log] {x}" for x in log.get("samples", [])[-4:]]
     lines += [f"[error] {e}" for e in out.get("errors") or []]
+    plog = (out.get("policy_log") or "").strip()
+    if plog:  # the candidate policy's own stderr (exceptions, prints): last, so output tails show it
+        lines += [f"[policy log] {x}" for x in plog.splitlines()[-12:]]
     return "\n".join(lines)
 
 
@@ -253,8 +268,9 @@ def run_view_fields(out: dict, scenarios: list[str], scores: dict[str, float]) -
             lines.append(f"{sid}: {status} (no measurement)")
             vals.append(0.0)
             continue
-        gf = [f"{c['id']}:{c['name']}@{sid}" for c in st.get("checks", []) + out.get("checks", [])
-              if c.get("kind") == "gate" and c.get("passed") is False]
+        failed_checks = [c for c in st.get("checks", []) + out.get("checks", [])
+                         if c.get("kind") == "gate" and c.get("passed") is False]
+        gf = [f"{c['id']}:{c['name']}@{sid}" for c in failed_checks]
         has_g5 = any(c.get("name") == "error_rate" for c in st.get("checks", []))
         if not has_g5 and (st.get("error_rate") or 0) > ERROR_RATE_GATE:
             gf.append(f"G5:error_rate@{sid}")
@@ -270,7 +286,9 @@ def run_view_fields(out: dict, scenarios: list[str], scores: dict[str, float]) -
                      f"of {offered} offered, goodput {st['good_tps']:.1f} tps, p99 {pct} ms "
                      f"(cap {st.get('latency_cap_ms')}){split}, errors {100 * (st.get('error_rate') or 0):.2f}%, "
                      f"SLO {'MET' if st.get('slo_met') else 'MISSED'}, "
-                     f"gates {'OK' if not gf else 'FAILED ' + ','.join(gf)}")
+                     f"gates {'OK' if not gf else 'FAILED ' + ','.join(gf)}"
+                     + "".join(f" [{c['name']} = {c.get('value')}, needs {c.get('threshold')}]"
+                               for c in failed_checks if c.get("value") is not None))
     text = out.get("output") or run_output_text(out, scenarios)
     if len(text) > OUTPUT_CAP_CHARS:
         text = "...[truncated]\n" + text[-OUTPUT_CAP_CHARS:]

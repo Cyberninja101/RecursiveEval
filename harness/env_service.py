@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from typing import TYPE_CHECKING
 
 from envs.postgres import family
-from harness import REPO_ROOT, trial
+from harness import trial
 from harness.ledger import JsonlLog, new_id
 
 if TYPE_CHECKING:
@@ -42,19 +42,19 @@ class EnvService:
             return 1_000_003 * (self.run.seed + 1) + self._n_verify
 
     def _bundle_file(self, text: str | None) -> tuple[str | None, str | None]:
-        """Write the candidate bundle on the trusted side; the runner reads it from here."""
+        """Write the candidate artifact (SQL bundle or policy .py) on the trusted side; the runner reads it here."""
         if text is None:
             return None, None
         sha = family.bundle_sha(text)
         d = self.run.dir / "bundles"
         d.mkdir(exist_ok=True)
-        path = d / f"{sha}.sql"
+        path = d / f"{sha}.{'py' if family.is_policy(self.task) else 'sql'}"
         if not path.exists():
             path.write_text(text)
         return str(path.resolve()), sha
 
     def verify(self, config: dict, tier: str, scenarios: list[str] | None, fidelity_s: int,
-               edits: list | None = None, bundle_sql: str | None = None) -> dict:
+               edits: list | None = None, bundle_sql: str | None = None, policy_py: str | None = None) -> dict:
         task = self.task
         bad = []
         if fidelity_s not in task["verify_fidelities_s"]:
@@ -63,7 +63,7 @@ class EnvService:
         bad += [f"scenario {s} not in task {task['scenarios']}" for s in scenarios if s not in task["scenarios"]]
         norm, gate_bad = family.check_gates(config, tier, task)
         bad += trial.check_edits(edits)
-        bundle, bundle_bad = family.check_bundle(task, bundle_sql)
+        bundle, bundle_bad = family.check_candidate(task, bundle_sql, policy_py)
         bad += bundle_bad
         if bad or gate_bad:
             raise GateError(bad + gate_bad)  # free: nothing ran
@@ -105,7 +105,7 @@ class EnvService:
             "fidelity_s": fidelity_s, "ok": out.get("ok", False), "results": results,
             "errors": out.get("errors", [])[:5], "machine_seconds": machine_s, "usd": usd,
             "spent_after": self.run.budget.spent, "edits": edits, "bundle_sha": bsha,
-            "default_bundle": bundle_sql is None and bsha is not None,
+            "default_bundle": bundle_sql is None and policy_py is None and bsha is not None,
             "view": {k: resp.get(k) for k in ("status", "score", "passed", "gates_failed", "slos_failed", "summary")},
             **({"trials": out["trials"]} if "trials" in out else {}),  # harness-only: full trial results
             **({"run": {k: v for k, v in out.items() if k != "scenarios"}}
@@ -113,10 +113,11 @@ class EnvService:
         })
         return resp
 
-    def submit(self, config: dict, tier: str, edits: list | None = None, bundle_sql: str | None = None) -> dict:
+    def submit(self, config: dict, tier: str, edits: list | None = None, bundle_sql: str | None = None,
+               policy_py: str | None = None) -> dict:
         norm, bad = family.check_gates(config, tier, self.task)
         bad += trial.check_edits(edits)
-        bundle, bundle_bad = family.check_bundle(self.task, bundle_sql)
+        bundle, bundle_bad = family.check_candidate(self.task, bundle_sql, policy_py)
         bad += bundle_bad
         bundle_path, bsha = self._bundle_file(bundle) if not bundle_bad else (None, None)
         rec = {"incumbent_id": new_id("inc"), "t_wall": time.time(), "run_id": self.run.run_id,
@@ -140,8 +141,8 @@ class HiddenEvaluator:
 
     def evaluate_config(self, task: dict, config_norm: dict, tier: str, edits: list | None = None,
                         bundle_path: str | None = None) -> dict:
-        if bundle_path is None and family.is_design(task):  # e.g. default_E: the card's default bundle
-            bundle_path = str((REPO_ROOT / task["candidate"]["default_bundle"]).resolve())
+        if bundle_path is None:  # e.g. default_E: the card's default bundle / policy (None for knob tasks)
+            bundle_path = family.default_candidate_path(task)
         he = task["hidden_eval"]
         per_s, machine_s = {}, 0.0
         for sid in task["scenarios"]:

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -25,7 +26,11 @@ _RUNNER_LOCK = threading.Lock()
 
 
 DESIGN_WORKLOADS = {"fanout"}           # tasks whose candidate includes a SQL bundle
+POLICY_WORKLOADS = {"multitenant"}      # tasks whose candidate is a Python scheduling policy
 MAX_BUNDLE_BYTES = 120_000
+MAX_POLICY_BYTES = 200_000
+PROXY_SPEC = {"vcpu": 2, "mem_mib": 1024}  # fixed by the harness; not part of the priced tier
+PROXY_POOL_SIZE = 32
 SCENARIO_KEYS = {"id", "rate_tps", "duration_s", "latency_cap_ms", "percentile"}
 DESIGN_SCENARIO_KEYS = SCENARIO_KEYS | {"freshness_s"}
 
@@ -45,14 +50,17 @@ def validate(spec):
     if not isinstance(spec, dict):
         raise ValueError("spec must be a JSON object")
     workload = spec.get("workload")
-    if workload != "W1" and workload not in DESIGN_WORKLOADS:
-        raise ValueError(f"the local backend supports W1 and {sorted(DESIGN_WORKLOADS)}")
+    if workload != "W1" and workload not in DESIGN_WORKLOADS | POLICY_WORKLOADS:
+        raise ValueError(f"the local backend supports W1 and {sorted(DESIGN_WORKLOADS | POLICY_WORKLOADS)}")
     if spec.get("faults"):
         raise ValueError("fault schedules are unavailable in the local backend")
     design = workload in DESIGN_WORKLOADS
     if design != bool(spec.get("bundle_path")):
-        raise ValueError(f"{workload} requires bundle_path" if design else "W1 does not take a SQL bundle")
-    if design:
+        raise ValueError(f"{workload} requires bundle_path" if design else f"{workload} does not take a SQL bundle")
+    policy = workload in POLICY_WORKLOADS
+    if policy != bool(spec.get("policy_path")):
+        raise ValueError(f"{workload} requires policy_path" if policy else f"{workload} does not take a policy")
+    if design or policy:
         for name in ("params", "thresholds"):
             if not isinstance(spec.get(name, {}), dict):
                 raise ValueError(f"{name} must be a JSON object")
@@ -83,7 +91,7 @@ def validate(spec):
         if not isinstance(scenario_id, str) or not scenario_id or scenario_id in ids:
             raise ValueError("each scenario needs a unique non-empty id")
         ids.add(scenario_id)
-        if set(scenario) - (DESIGN_SCENARIO_KEYS if design else SCENARIO_KEYS):
+        if set(scenario) - (DESIGN_SCENARIO_KEYS if design or policy else SCENARIO_KEYS):
             raise ValueError(f"{scenario_id}: only steady-load scenarios are supported")
         if "freshness_s" in scenario:
             integer(scenario["freshness_s"], f"{scenario_id}.freshness_s", maximum=600)
@@ -119,6 +127,28 @@ def read_bundle(spec):
     if "\x00" in text:
         raise ValueError("bundle contains a NUL byte")
     return text
+
+
+def read_policy(spec):
+    """The candidate scheduling policy for a policy task (Python source)."""
+    if not spec.get("policy_path"):
+        return None
+    data = Path(spec["policy_path"]).read_bytes()
+    if len(data) > MAX_POLICY_BYTES:
+        raise ValueError(f"policy is larger than {MAX_POLICY_BYTES} bytes")
+    return data.decode("utf-8")
+
+
+def prepare_proxy_image():
+    files = ["local_bench/Dockerfile.proxy", "tasks/multitenant/proxy.py", "tasks/multitenant/policy_host.py"]
+    fingerprint = hashlib.sha256()
+    for file in files:
+        fingerprint.update(file.encode())
+        fingerprint.update((POSTGRES_DIR / file).read_bytes())
+    image = f"recursiveeval-proxy:{fingerprint.hexdigest()[:16]}"
+    if docker("image", "inspect", image, check=False).returncode:
+        docker("build", "-t", image, "-f", str(POSTGRES_DIR / files[0]), str(POSTGRES_DIR), timeout=600)
+    return image
 
 
 def failure(status, error):
@@ -239,13 +269,15 @@ class LocalDockerBench:
         try:
             settings = validate(spec)
             bundle = read_bundle(spec)
+            policy = read_policy(spec)
         except (ValueError, OverflowError, OSError, UnicodeDecodeError) as error:
             return failure("artifact_error", str(error))
 
         try:
             verifier_image = prepare_images()
+            proxy_image = prepare_proxy_image() if policy is not None else None
         except (OSError, subprocess.SubprocessError):
-            return failure("infra_error", "images: could not prepare pinned Postgres and verifier images")
+            return failure("infra_error", "images: could not prepare pinned Postgres, verifier and proxy images")
 
         # Pulls and builds are runner provisioning. Trial timing starts after images are ready.
         started = time.monotonic()
@@ -254,7 +286,10 @@ class LocalDockerBench:
         network, database, verifier = (f"{trial_id}-{role}" for role in ("net", "db", "verifier"))
         label = f"{TRIAL_LABEL}={trial_id}"
         password = secrets.token_hex(24)
-        password_env = dict(os.environ, POSTGRES_PASSWORD=password, PGPASSWORD=password)
+        app_password = secrets.token_hex(24)  # the proxy's database role (policy tasks only)
+        password_env = dict(os.environ, POSTGRES_PASSWORD=password, PGPASSWORD=password,
+                            APP_PASSWORD=app_password)
+        proxy = f"{trial_id}-proxy"
         phase = "create network"
         result = failure("infra_error", "trial did not finish")
 
@@ -282,9 +317,23 @@ class LocalDockerBench:
                 time.sleep(0.1)
             else:
                 pg_start_s = time.monotonic() - started
+                if policy is not None:
+                    phase = "start proxy"
+                    n_tenants = (spec.get("params") or {}).get("n_tenants", 8)
+                    trial_docker("create", "--name", proxy, "--label", label, "--network", network,
+                                 "--network-alias", "proxy", *resource_args(PROXY_SPEC),
+                                 "--env", "PGHOST=postgres", "--env", "PGDATABASE=bench",
+                                 "--env", "PGUSER=app", "--env", "PGPASSWORD=" + app_password,
+                                 "--env", f"POOL_SIZE={PROXY_POOL_SIZE}", "--env", f"N_TENANTS={int(n_tenants)}",
+                                 proxy_image)
+                    with tempfile.TemporaryDirectory() as tmp:
+                        policy_file = Path(tmp) / "policy.py"
+                        policy_file.write_text(policy)
+                        trial_docker("cp", str(policy_file), f"{proxy}:/policy/policy.py")
+                    trial_docker("start", proxy)
                 phase = "run verifier"
                 keys = ["scale", "clients", "jobs", "seed", "warmup_s", "scenarios", "workload"]
-                if bundle is not None:
+                if bundle is not None or policy is not None:
                     keys += ["params", "thresholds", "settle_s"]
                 worker_spec = {key: spec[key] for key in keys if key in spec}
                 output = trial_docker("run", "--interactive", "--pull", "never", "--name", verifier,
@@ -292,6 +341,7 @@ class LocalDockerBench:
                                       *resource_args(spec["loadgen_spec"]),
                                       "--env", "PGHOST=postgres", "--env", "PGDATABASE=bench",
                                       "--env", "PGUSER=postgres", "--env", "PGPASSWORD",
+                                      "--env", "APP_PASSWORD", "--env", "PROXY_HOST=proxy",
                                       verifier_image, "--spec", json.dumps(worker_spec),
                                       env=password_env, input=bundle or "")
                 worker_result = json.loads(output.stdout)
@@ -300,6 +350,10 @@ class LocalDockerBench:
                     raise ValueError("verifier result is missing required fields")
                 result = dict(worker_result, schema=SCHEMA)
                 result["phases"]["pg_start_s"] = pg_start_s
+                if policy is not None:
+                    # The candidate's own stderr (tracebacks, prints) helps it debug; nothing secret is in it.
+                    logs = trial_docker("logs", "--tail", "40", proxy, check=False)
+                    result["policy_log"] = (logs.stdout + logs.stderr)[-2000:]
                 try:
                     result["resources"] = database_resources(database, spec["tier_spec"])
                     result["diagnostics"] = database_diagnostics(database)
@@ -332,9 +386,10 @@ def main():
     except (OSError, ValueError) as error:
         result = failure("artifact_error", f"cannot load spec: {error}")
     else:
-        if isinstance(spec, dict) and isinstance(spec.get("bundle_path"), str):
-            # A relative bundle path in a spec file is relative to that file.
-            spec["bundle_path"] = str((args.spec.parent / spec["bundle_path"]).resolve())
+        for key in ("bundle_path", "policy_path"):
+            if isinstance(spec, dict) and isinstance(spec.get(key), str):
+                # A relative path in a spec file is relative to that file.
+                spec[key] = str((args.spec.parent / spec[key]).resolve())
         result = LocalDockerBench().run(spec)
     report = json.dumps(result, indent=2, allow_nan=False) + "\n"
     if args.output:

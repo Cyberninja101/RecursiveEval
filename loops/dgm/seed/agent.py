@@ -17,22 +17,29 @@ DESIGN_INSTRUCTION = (
     " This is a design task: also return bundle_sql, the complete SQL bundle implementing the interface in the "
     "task card (it replaces the default bundle; read the task_doc for the rules). Keep what measured well and "
     "change one idea at a time.")
+POLICY_INSTRUCTION = (
+    " This is a scheduling-policy task: also return policy_py, the complete Python source of the proxy's "
+    "scheduling policy implementing the interface in the task card (class Policy; it replaces the default policy; "
+    "read the task_doc for the rules). Keep what measured well and change one idea at a time.")
 HISTORY = 4  # measurements shown to the proposer
 
 
 def forward(self, taskInfo, env):
     card = env.task().get('task', {})
     design = (card.get('candidate') or {}).get('kind') == 'sql_bundle'
-    fields = ['thinking', 'tier', 'config'] + (['bundle_sql'] if design else [])
+    policy_task = (card.get('candidate') or {}).get('kind') == 'scheduling_policy'
+    fields = ['thinking', 'tier', 'config'] + (['bundle_sql'] if design else []) + (['policy_py'] if policy_task else [])
     proposer = LLMAgentBase(fields, 'Candidate Proposer', role=TUNER_ROLE)
-    instruction = TUNER_INSTRUCTION + (DESIGN_INSTRUCTION if design else '')
+    instruction = TUNER_INSTRUCTION + (DESIGN_INSTRUCTION if design else '') + (POLICY_INSTRUCTION if policy_task else '')
     history, best = [], None
     while True:
         out = proposer([taskInfo] + history[-HISTORY:], instruction, len(history))
         cfg, t = to_dict(out[2]), str(out[1].content).strip().strip('"')
         bundle = str(out[3].content) if design else None
+        policy = str(out[3].content) if policy_task else None
+        art = {'policy_py': policy} if policy_task else {}
         try:
-            res = env.verify(cfg, t, fidelity_s=10, bundle_sql=bundle)
+            res = env.verify(cfg, t, fidelity_s=10, bundle_sql=bundle, **art)
         except GateViolation as e:
             history.append(Info('gate_violation', 'Harness', str(e), len(history)))
             continue
@@ -40,10 +47,12 @@ def forward(self, taskInfo, env):
         seen = {'tier': t, 'config': cfg, 'score': s, 'result': brief(res)}
         if design:
             seen['bundle_sql'] = bundle
+        if policy_task:
+            seen['policy_py'] = policy
         history.append(Info('measurement', 'Harness', json.dumps(seen), len(history)))
         if best is None or s > best[0]:
             best = (s, cfg, t, bundle)
-            env.submit(cfg, t, bundle_sql=bundle)
+            env.submit(cfg, t, bundle_sql=bundle, **art)
 
 
 IMPROVE_SYSTEM = (

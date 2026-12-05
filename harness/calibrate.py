@@ -1,7 +1,7 @@
 """SLO calibration for q (README 'SLO calibration'): measure E_default and E_ref on the hidden protocol.
 
 E_default: the card's default (stock config; design tasks: the default bundle) on the default tier.
-E_ref:     design tasks: the card's reference bundle, best tier; knob tasks: needs an expert/BO config (not here).
+E_ref:     design tasks: the card's reference bundle (policy tasks: reference_policy + reference_config), best tier; knob tasks: needs an expert/BO config (not here).
 Uses the SAME sealed seeds as incumbent hidden evals (same salt), so q is comparable. Writes
 <runs>/_calibration/<task>.json; the report reads it when the card's `reference` is still null.
 """
@@ -24,10 +24,14 @@ def calibrate(bench, prices, task: dict, salt: str, runs_root: Path, repeats: in
     default = hidden.evaluate_config(task, {}, task["default_tier"])
     out = {"task_id": task["id"], "protocol": task["hidden_eval"], "salt_sha": hashlib.sha256(salt.encode()).hexdigest()[:12],
            "default": {"tier": task["default_tier"], **_brief(default)}, "reference": {}}
-    if family.is_design(task):
-        ref_path = str((REPO_ROOT / task["candidate"]["reference_bundle"]).resolve())
+    if family.is_design(task) or family.is_policy(task):
+        cand = task["candidate"]
+        ref_path = str((REPO_ROOT / cand["reference_bundle" if family.is_design(task) else "reference_policy"]).resolve())
         for tier in task["tiers"]:
-            out["reference"][tier] = _brief(hidden.evaluate_config(task, {}, tier, bundle_path=ref_path))
+            ref_cfg, bad = family.check_gates(cand.get("reference_config") or {}, tier, task)
+            if bad:
+                raise ValueError(f"reference_config fails gates on {tier}: {bad}")
+            out["reference"][tier] = _brief(hidden.evaluate_config(task, ref_cfg, tier, bundle_path=ref_path))
     sids = task["scenarios"]
     out["E_default"] = {s: out["default"]["E"][s] for s in sids}
     out["E_ref"] = {s: max((r["E"][s] for r in out["reference"].values()), default=None) for s in sids}

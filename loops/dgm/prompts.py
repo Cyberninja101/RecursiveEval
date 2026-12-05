@@ -11,7 +11,8 @@ agent_summary = """# Agent Summary
 - **Harness API for forward**: `env.task()`; `env.verify(config, tier, scenarios=None, fidelity_s=..., edits=None)`
   returns a result with `score` (0..1), `passed`, `status`, `gates_failed`, `slos_failed`, `summary`, `output`,
   `usd_charged`, `budget`; `env.submit(config, tier, edits=None)`; `env.budget()`. Invalid candidates raise
-  GateViolation (free).
+  GateViolation (free). Design tasks also take the candidate artifact named by the card's `candidate.kind`:
+  `bundle_sql=<SQL>` (sql_bundle) or `policy_py=<Python source>` (scheduling_policy), on both verify and submit.
 - **LLM building blocks**: `LLMAgentBase(output_fields, name, role=...)(inputs, instruction, iteration)` returns
   one Info per output field; helpers `to_dict`, `to_list`, `score`, `slo_ok`, `brief`; `json`.
 - **improve's ctx**: `ctx.chat(messages, purpose)` -> str, `ctx.extract_code(text)`, `ctx.validate(source)` ->

@@ -171,12 +171,14 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
     def env_verify(body: dict = Body(...), run: RunState = Depends(task_run)):
         return _env_call(run, lambda: run.env.verify(body.get("config") or {}, body.get("tier", ""),
                                                      body.get("scenarios"), int(body.get("fidelity_s", 30)),
-                                                     body.get("edits"), body.get("bundle_sql")))
+                                                     body.get("edits"), body.get("bundle_sql"),
+                                                     body.get("policy_py")))
 
     @app.post("/env/submit")
     def env_submit(body: dict = Body(...), run: RunState = Depends(task_run)):
         return _env_call(run, lambda: run.env.submit(body.get("config") or {}, body.get("tier", ""),
-                                                     body.get("edits"), body.get("bundle_sql")))
+                                                     body.get("edits"), body.get("bundle_sql"),
+                                                     body.get("policy_py")))
 
     @app.get("/env/budget")
     def env_budget(run: RunState = Depends(task_run)):

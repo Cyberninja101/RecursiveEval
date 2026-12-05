@@ -67,21 +67,27 @@ class Env:
         return self.h.get("/env/task")
 
     def verify(self, config: dict, tier: str, scenarios: list[str] | None = None, fidelity_s: int = 30,
-               edits: list[dict] | None = None, bundle_sql: str | None = None) -> dict:
-        """`bundle_sql`: design tasks only (omitted = the card's default bundle). `edits` is provisional."""
+               edits: list[dict] | None = None, bundle_sql: str | None = None, policy_py: str | None = None) -> dict:
+        """`bundle_sql`: SQL design tasks only (omitted = the card's default bundle). `policy_py`: scheduling-policy
+        tasks only (omitted = the card's default policy). `edits` is provisional."""
         body = {"config": config, "tier": tier, "scenarios": scenarios, "fidelity_s": fidelity_s}
         if edits is not None:
             body["edits"] = edits
         if bundle_sql is not None:
             body["bundle_sql"] = bundle_sql
+        if policy_py is not None:
+            body["policy_py"] = policy_py
         return self.h.post("/env/verify", body)
 
-    def submit(self, config: dict, tier: str, edits: list[dict] | None = None, bundle_sql: str | None = None) -> dict:
+    def submit(self, config: dict, tier: str, edits: list[dict] | None = None, bundle_sql: str | None = None,
+               policy_py: str | None = None) -> dict:
         body = {"config": config, "tier": tier}
         if edits is not None:
             body["edits"] = edits
         if bundle_sql is not None:
             body["bundle_sql"] = bundle_sql
+        if policy_py is not None:
+            body["policy_py"] = policy_py
         return self.h.post("/env/submit", body)
 
     def budget(self) -> dict:
