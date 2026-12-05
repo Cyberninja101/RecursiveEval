@@ -1,0 +1,328 @@
+{
+ "schema": "allocbench.verify_run/1",
+ "ok": true,
+ "status": "ok",
+ "scenarios": {
+  "S1": {
+   "n_scheduled": 12015,
+   "n_completed": 12015,
+   "n_good": 12009,
+   "n_late": 6,
+   "n_skipped": 0,
+   "n_failed": 0,
+   "n_rejected": 0,
+   "p50_ms": 2.154201582470705,
+   "p95_ms": 19.199923861606294,
+   "p99_ms": 50.55942922649592,
+   "good_tps": 600.45,
+   "slo_compliance": 0.9995006242197253,
+   "error_rate": 0.0,
+   "duration_s": 20,
+   "latency_cap_ms": 25,
+   "percentile": 99,
+   "by_op": {
+    "get": {
+     "n_scheduled": 3724,
+     "n_completed": 3724,
+     "n_good": 3724,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.8068250087944762,
+     "p95_ms": 2.519598045410021,
+     "p99_ms": 3.417339993575297,
+     "good_tps": 186.2,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0
+    },
+    "list": {
+     "n_scheduled": 1704,
+     "n_completed": 1704,
+     "n_good": 1704,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.8901729415811133,
+     "p95_ms": 2.668688263383956,
+     "p99_ms": 3.721015498513225,
+     "good_tps": 85.2,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0
+    },
+    "report": {
+     "n_scheduled": 5366,
+     "n_completed": 5366,
+     "n_good": 5366,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 7.331967676236673,
+     "p95_ms": 26.05207241504104,
+     "p99_ms": 62.21651377154558,
+     "good_tps": 268.3,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0
+    },
+    "update": {
+     "n_scheduled": 1221,
+     "n_completed": 1221,
+     "n_good": 1215,
+     "n_late": 6,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 1.1574149220905383,
+     "p95_ms": 3.1243445650943613,
+     "p99_ms": 6.259920025968313,
+     "good_tps": 60.75,
+     "slo_compliance": 0.995085995085995,
+     "error_rate": 0.0
+    }
+   },
+   "by_tenant": {
+    "1": {
+     "n_scheduled": 827,
+     "n_completed": 827,
+     "n_good": 827,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.839825361254043,
+     "p95_ms": 2.6271108440596436,
+     "p99_ms": 3.248660178769569,
+     "good_tps": 41.35,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 3.248660178769569
+    },
+    "2": {
+     "n_scheduled": 787,
+     "n_completed": 787,
+     "n_good": 787,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.7955270862112229,
+     "p95_ms": 2.588521025472801,
+     "p99_ms": 3.521213087879005,
+     "good_tps": 39.35,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 3.521213087879005
+    },
+    "3": {
+     "n_scheduled": 753,
+     "n_completed": 753,
+     "n_good": 753,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.8481345678319485,
+     "p95_ms": 2.6821830426797533,
+     "p99_ms": 4.076879325111804,
+     "good_tps": 37.65,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 4.076879325111804
+    },
+    "4": {
+     "n_scheduled": 6441,
+     "n_completed": 6441,
+     "n_good": 6435,
+     "n_late": 6,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 6.07062415974724,
+     "p95_ms": 24.307484549581204,
+     "p99_ms": 60.812174880538805,
+     "good_tps": 321.75,
+     "slo_compliance": 0.9990684676292502,
+     "error_rate": 0.0,
+     "role": "noisy",
+     "p99_cheap_ms": 6.224585931477122
+    },
+    "5": {
+     "n_scheduled": 776,
+     "n_completed": 776,
+     "n_good": 776,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.8251267015566555,
+     "p95_ms": 2.708897828597401,
+     "p99_ms": 3.670861978434914,
+     "good_tps": 38.8,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 3.670861978434914
+    },
+    "6": {
+     "n_scheduled": 801,
+     "n_completed": 801,
+     "n_good": 801,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.7690499855925736,
+     "p95_ms": 2.5085479624067375,
+     "p99_ms": 3.5056829631230357,
+     "good_tps": 40.05,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 3.5056829631230357
+    },
+    "7": {
+     "n_scheduled": 843,
+     "n_completed": 843,
+     "n_good": 843,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.8606513877111865,
+     "p95_ms": 2.6643349006008066,
+     "p99_ms": 4.267915577429449,
+     "good_tps": 42.15,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 4.267915577429449
+    },
+    "8": {
+     "n_scheduled": 787,
+     "n_completed": 787,
+     "n_good": 787,
+     "n_late": 0,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "n_rejected": 0,
+     "p50_ms": 0.9725139666443283,
+     "p95_ms": 2.8356548514238966,
+     "p99_ms": 3.7412543044865743,
+     "good_tps": 39.35,
+     "slo_compliance": 1.0,
+     "error_rate": 0.0,
+     "role": "quiet",
+     "p99_cheap_ms": 3.7202844771400123
+    }
+   },
+   "proxy": {
+    "status": "ready",
+    "error": null,
+    "arrived": 13814,
+    "completed": 13814,
+    "errors": 0,
+    "rejected": 0,
+    "cancelled": 0,
+    "invalid_actions": 0,
+    "policy_exceptions": 0,
+    "policy_calls": 23884,
+    "policy_s": 2.263110593002466,
+    "max_running": 5
+   },
+   "noisy": {
+    "tenant": 4,
+    "mode": "flood",
+    "n_scheduled": 6441,
+    "n_good": 6435,
+    "slo_compliance": 0.9990684676292502,
+    "n_rejected": 0
+   },
+   "slo_met": true,
+   "checks": [
+    {
+     "id": "SLO-quiet",
+     "kind": "gate",
+     "name": "min_quiet_tenant_compliance",
+     "passed": true,
+     "value": 1.0,
+     "threshold": 0.99,
+     "unit": "fraction",
+     "detail": "every quiet tenant needs this share of its requests good; worst is tenant 1"
+    },
+    {
+     "id": "G5",
+     "kind": "gate",
+     "name": "error_rate",
+     "passed": true,
+     "value": 0.0,
+     "threshold": 0.001,
+     "unit": "fraction",
+     "detail": "errors and unanswered requests; rejections are not errors but are never good"
+    }
+   ]
+  }
+ },
+ "phases": {
+  "data_load_s": 4.050070502000153,
+  "policy_load_s": 0.010849000000007436,
+  "S1_s": 23.28477838499998,
+  "pg_start_s": 1.1252099159173667
+ },
+ "checks": [
+  {
+   "id": "C1",
+   "kind": "gate",
+   "name": "policy_loads",
+   "passed": true,
+   "value": null,
+   "threshold": null,
+   "unit": null,
+   "detail": ""
+  }
+ ],
+ "invariant": {
+  "ok": true
+ },
+ "errors": [],
+ "machine_seconds": 29.60419779084623,
+ "policy_log": "",
+ "resources": {
+  "vcpu": 1,
+  "mem_mib": 1024,
+  "cpu_usage_us": 21337701,
+  "memory_peak_bytes": 826953728,
+  "oom_kills": 0
+ },
+ "trial_id": "recursiveeval-492b815d49ac",
+ "task_id": "PGD-TENANT-01",
+ "loadgen_limits": {
+  "vcpu": 1,
+  "mem_mib": 1024
+ },
+ "images": {
+  "postgres": "postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+  "verifier": "recursiveeval-local-verifier:aca8a9603eaccbe7"
+ },
+ "meta": {
+  "task_id": "PGD-TENANT-01",
+  "variant": "flood",
+  "seed": 11,
+  "candidate": "reference",
+  "role": "reference",
+  "tier": "S",
+  "tier_spec": {
+   "vcpu": 1,
+   "mem_mib": 1024
+  },
+  "config": {
+   "max_parallel_workers_per_gather": 0
+  },
+  "git_rev": "da3ce1c",
+  "run_at": "2026-12-05T22:07:07+00:00"
+ }
+}

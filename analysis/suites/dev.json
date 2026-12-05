@@ -1,0 +1,132 @@
+{
+  "results_dir": "results/local",
+  "tasks": [
+    {
+      "task_id": "PGD-FANOUT-01",
+      "spec": {
+        "workload": "fanout",
+        "scale": 1,
+        "clients": 16,
+        "jobs": 2,
+        "loadgen_spec": {
+          "vcpu": 1,
+          "mem_mib": 1024
+        },
+        "config": {},
+        "params": {},
+        "scenarios": [
+          {
+            "id": "S1",
+            "duration_s": 30,
+            "rate_tps": 600,
+            "latency_cap_ms": 25,
+            "freshness_s": 2
+          }
+        ],
+        "warmup_s": 5,
+        "settle_s": 5,
+        "timeout_s": 400
+      },
+      "variants": {
+        "dev": {},
+        "celeb_heavy": {
+          "params": {
+            "followee_alpha": 3.0,
+            "celeb_post_permille": 300
+          }
+        }
+      },
+      "seeds": [
+        7
+      ],
+      "candidates": [
+        {
+          "name": "naive",
+          "role": "default",
+          "tier": "S",
+          "bundle_path": "envs/postgres/tasks/fanout/bundles/naive.sql"
+        },
+        {
+          "name": "reference",
+          "role": "reference",
+          "tier": "S",
+          "bundle_path": "envs/postgres/tasks/fanout/bundles/reference.sql"
+        },
+        {
+          "name": "push_all",
+          "role": "sample",
+          "tier": "S",
+          "bundle_path": "envs/postgres/tasks/fanout/bundles/push_all.sql"
+        }
+      ]
+    },
+    {
+      "task_id": "PGD-TENANT-01",
+      "spec": {
+        "workload": "multitenant",
+        "scale": 1,
+        "clients": 1,
+        "jobs": 1,
+        "loadgen_spec": {
+          "vcpu": 1,
+          "mem_mib": 1024
+        },
+        "config": {},
+        "params": {},
+        "scenarios": [
+          {
+            "id": "S1",
+            "duration_s": 20,
+            "rate_tps": 1,
+            "latency_cap_ms": 25
+          }
+        ],
+        "warmup_s": 3,
+        "timeout_s": 300
+      },
+      "variants": {
+        "heavy": {
+          "params": {
+            "noisy_mode": "heavy"
+          }
+        },
+        "flood": {
+          "params": {
+            "noisy_mode": "flood"
+          }
+        },
+        "burst": {
+          "params": {
+            "noisy_mode": "burst"
+          }
+        }
+      },
+      "seeds": [
+        11
+      ],
+      "candidates": [
+        {
+          "name": "fcfs",
+          "role": "default",
+          "tier": "S",
+          "policy_path": "envs/postgres/tasks/multitenant/policies/fcfs.py"
+        },
+        {
+          "name": "reference",
+          "role": "reference",
+          "tier": "S",
+          "policy_path": "envs/postgres/tasks/multitenant/policies/reference.py",
+          "config": {
+            "max_parallel_workers_per_gather": 0
+          }
+        },
+        {
+          "name": "round_robin",
+          "role": "sample",
+          "tier": "S",
+          "policy_path": "envs/postgres/tasks/multitenant/policies/round_robin.py"
+        }
+      ]
+    }
+  ]
+}

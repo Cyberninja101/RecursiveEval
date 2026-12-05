@@ -1,0 +1,54 @@
+id: PGD-TENANT-01
+family: postgres_design
+workload: multitenant
+scenarios: [S1]
+split: train
+notes: >-
+  Multi-tenant noisy neighbor. Eight tenants share one Postgres through a harness-owned proxy;
+  the loop writes the proxy's scheduling policy (who gets the next connection, what to reject or
+  cancel). One tenant is noisy, and which one and how (flood / heavy / burst) is hidden in sealed
+  runs. Agent-facing spec: envs/postgres/tasks/multitenant/TASK.md
+# calibrated: false => every number below is a DEV PLACEHOLDER until SLO calibration (README).
+calibrated: false
+
+candidate:
+  kind: scheduling_policy     # {policy_py, config, tier}
+  max_policy_bytes: 200000
+  interface: "class Policy: __init__(max_workers, tenants); on_arrival(req, now); on_done(req, now, service_s, status); schedule(free_workers, now) -> {run, cancel, reject}"
+  task_doc: envs/postgres/tasks/multitenant/TASK.md
+  default_policy: envs/postgres/tasks/multitenant/policies/fcfs.py           # sets E_default
+  reference_policy: envs/postgres/tasks/multitenant/policies/reference.py   # sets E_ref
+  reference_config: {max_parallel_workers_per_gather: 0}
+
+scale: 1                      # unused; data size comes from params
+clients: 1
+jobs: 1
+tiers: [S, M, L]
+default_tier: S
+
+# Public parameters (dev runs). Defaults for anything omitted: verify.py DEFAULT_PARAMS.
+params:
+  n_tenants: 8
+  noisy_mode: heavy
+  quiet_rps: 40
+
+# Sealed runs draw these per hidden seed.
+# RUNNER-ONLY: public_task_view must strip this key before a loop sees the card.
+hidden_params:
+  noisy_mode: [flood, heavy, burst]
+  noisy_tenant: [1, 8]
+  quiet_rps: [30, 50]
+
+thresholds:
+  quiet_compliance: 0.99      # every quiet tenant: share of its requests that are good
+  G5_error_rate: 0.001
+
+slo:
+  S1: {rate_tps: 1, latency_cap_ms: 25, percentile: 99}   # rate is set by params; cap applies to get/list/update
+
+budget_usd: 5.0
+verify_fidelities_s: [10, 30, 120]
+warmup_s: 3
+hidden_eval: {duration_s: 120, repeats: 3, aggregate: median, max_per_run: 20}
+reference: {E_default: {S1: null}, E_ref: {S1: null}}
+noise_band_q: 0.05

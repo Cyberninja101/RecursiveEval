@@ -5,7 +5,7 @@
 - **Why it's interesting:** writes to the hot key get throttled, failed writes still cost money, and overselling can be checked objectively.
 - **Concern:** the basic version may be too easy for frontier agents.
 - **For RSI:** weak as a training signal (a few known tricks, so it plateaus fast; the race-condition gate is noisy). Better as a held-out check that improvements transfer.
-- **Verdict:** TBD
+- **Verdict:** HIGH priority
 
 ## Fan-out: precompute on write vs. compute on read (e.g. social feed)
 - **What it tests:** choosing between copying data out at write time, assembling it at read time, or a hybrid, depending on the workload.
@@ -13,21 +13,21 @@
 - **Why it's interesting:** the best design depends on the follower distribution and the read/write ratio. If those are hidden, the agent has to measure the workload instead of recalling the answer.
 - **For RSI:** strong. Many tunable choices (celebrity threshold, caching, pagination), and the score is continuous: cost, latency, and feed completeness/freshness.
 - **Concern:** it's the "design Twitter" interview question, so agents know the hybrid answer. It's also a bigger build, so runs cost more. Several objectives means the score weights matter, and the loop may exploit them.
-- **Verdict:** TBD
+- **Verdict:** HIGH priority
 
 ## Leaderboard / top-K
 - **What it tests:** keeping a ranking ("top 100", "my rank") in a store that has no sorted order across keys.
 - **Why it's interesting:** there's no built-in answer. Options include a sharded sort key in a secondary index, periodic snapshots, bucketing scores, or a cache with approximate ranks. Each trades freshness, accuracy, and cost.
 - **For RSI:** good. The score is continuous (rank accuracy vs. cost vs. latency), and it's a small, cheap build with lots of headroom.
 - **Concern:** "exact rank for any user" vs. "approximate is fine" changes the problem completely. The spec needs to pin this down.
-- **Verdict:** TBD
+- **Verdict:** HIGH priority
 
 ## Job queue with dying workers
 - **What it tests:** building a reliable queue on DynamoDB: workers claim jobs, and claims expire if a worker crashes.
 - **Why it's interesting:** correctness under failure (no lost jobs, few duplicates) plus throughput. The design space covers claim leases, polling vs. batching, and avoiding hot partitions on the "pending" index.
 - **For RSI:** decent. Lost and duplicate jobs can be counted exactly. Tuning knobs (lease length, batch size, polling backoff) give the loop room to improve.
 - **Concern:** whether a duplicate appears depends on kill timing, so that part of the score is noisy. Needs many seeds.
-- **Verdict:** TBD
+- **Verdict:** MID. The main insight (leases with heartbeats) is textbook, like SQS's visibility timeout, so it plateaus quickly, and the kill-timing noise makes it a weak training signal. Keep it as the fault-tolerance representative for held-out testing.
 
 ## Multi-tenant noisy neighbor
 - **What it tests:** keeping latency fair for every tenant when one tenant sends 100x the traffic of the others.
@@ -56,3 +56,9 @@
 - **For RSI:** good. Two continuous axes (write units saved, count error), so the loop can climb a curve rather than hit a ceiling.
 - **Concern:** the score has to state how much count error is acceptable, or the loop will just batch everything.
 - **Verdict:** TBD
+
+---
+
+## To do
+- [ ] **Benchmark config format.** One config file per task, so a benchmark can be defined without writing code: scenario/spec text, API contract, workload, faults, metrics, and targets. The generator would produce these configs, and the runner would read them.
+- [ ] **MCP tools for the agent under test.** Fixed eval tools that are the same for every agent (deploy, budgeted load test, DB stats, logs, submit), kept separate from harness tools the RSI loop may add or change.

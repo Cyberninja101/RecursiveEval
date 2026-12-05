@@ -1,0 +1,188 @@
+{
+ "schema": "allocbench.verify_run/1",
+ "ok": true,
+ "status": "ok",
+ "scenarios": {
+  "S1": {
+   "n_scheduled": 17934,
+   "n_completed": 17934,
+   "n_good": 17914,
+   "n_late": 20,
+   "n_skipped": 0,
+   "n_failed": 0,
+   "p50_ms": 1.529,
+   "p95_ms": 6.701,
+   "p99_ms": 13.3,
+   "good_tps": 597.1333333333333,
+   "slo_compliance": 0.998884799821568,
+   "error_rate": 0.0,
+   "slo_met": true,
+   "duration_s": 30,
+   "latency_cap_ms": 25,
+   "n_offered": 18000,
+   "by_script": {
+    "post": {
+     "n_scheduled": 2630,
+     "n_completed": 2630,
+     "n_good": 2617,
+     "n_late": 13,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "p50_ms": 2.629,
+     "p95_ms": 10.368,
+     "p99_ms": 19.685,
+     "good_tps": 87.23333333333333,
+     "slo_compliance": 0.9950570342205323,
+     "error_rate": 0.0,
+     "slo_met": true,
+     "duration_s": 30,
+     "latency_cap_ms": 25
+    },
+    "feed": {
+     "n_scheduled": 15304,
+     "n_completed": 15304,
+     "n_good": 15297,
+     "n_late": 7,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "p50_ms": 1.405,
+     "p95_ms": 5.571,
+     "p99_ms": 11.757,
+     "good_tps": 509.9,
+     "slo_compliance": 0.9995426032409828,
+     "error_rate": 0.0,
+     "slo_met": true,
+     "duration_s": 30,
+     "latency_cap_ms": 25
+    }
+   },
+   "tick": {
+    "n": 323,
+    "n_completed": 323,
+    "p50_ms": 1.729,
+    "max_ms": 19.604,
+    "exit_code": 0
+   },
+   "probe": {
+    "n": 119,
+    "fresh": 119,
+    "missing": 0,
+    "wrong": 0,
+    "dup": 0,
+    "misordered": 0,
+    "unanswered": 0,
+    "read_errors": 0
+   },
+   "settled": {
+    "n": 296,
+    "fresh": 296,
+    "missing": 0,
+    "wrong": 0,
+    "dup": 0,
+    "misordered": 0,
+    "unanswered": 0,
+    "read_errors": 0
+   },
+   "checks": [
+    {
+     "id": "G1",
+     "kind": "gate",
+     "name": "feed_items_invalid",
+     "passed": true,
+     "value": 0,
+     "threshold": 0,
+     "unit": "items",
+     "detail": "returned ids must be distinct posts by followed accounts, newest first"
+    },
+    {
+     "id": "G1",
+     "kind": "gate",
+     "name": "settled_posts_missing",
+     "passed": true,
+     "value": 0,
+     "threshold": 0,
+     "unit": "posts",
+     "detail": "after 5s of settle, 296 sampled feeds must be exact"
+    },
+    {
+     "id": "G1",
+     "kind": "gate",
+     "name": "fresh_probe_fraction",
+     "passed": true,
+     "value": 1.0,
+     "threshold": 0.98,
+     "unit": "fraction",
+     "detail": "probed feeds must hold every qualifying post older than 2s"
+    },
+    {
+     "id": "G5",
+     "kind": "gate",
+     "name": "error_rate",
+     "passed": true,
+     "value": 0.0,
+     "threshold": 0.001,
+     "unit": "fraction",
+     "detail": ""
+    }
+   ]
+  }
+ },
+ "phases": {
+  "data_load_s": 1.2460725840001032,
+  "bundle_load_s": 2.8574193350000314,
+  "S1_warmup_s": 5.028080501999966,
+  "S1_s": 35.042268598999954,
+  "pg_start_s": 1.1675565843470395
+ },
+ "checks": [
+  {
+   "id": "C1",
+   "kind": "gate",
+   "name": "interface_contract",
+   "passed": true,
+   "value": null,
+   "threshold": null,
+   "unit": null,
+   "detail": ""
+  }
+ ],
+ "invariant": {
+  "ok": true
+ },
+ "errors": [],
+ "sut_bytes_after_load": 105152512,
+ "sut_bytes_after_run": 126918656,
+ "machine_seconds": 47.37075662519783,
+ "resources": {
+  "vcpu": 1,
+  "mem_mib": 1024,
+  "cpu_usage_us": 18983727,
+  "memory_peak_bytes": 738701312,
+  "oom_kills": 0
+ },
+ "trial_id": "recursiveeval-0388861abf4e",
+ "task_id": "PGD-FANOUT-01",
+ "loadgen_limits": {
+  "vcpu": 1,
+  "mem_mib": 1024
+ },
+ "images": {
+  "postgres": "postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+  "verifier": "recursiveeval-local-verifier:aca8a9603eaccbe7"
+ },
+ "meta": {
+  "task_id": "PGD-FANOUT-01",
+  "variant": "dev",
+  "seed": 7,
+  "candidate": "push_all",
+  "role": "sample",
+  "tier": "S",
+  "tier_spec": {
+   "vcpu": 1,
+   "mem_mib": 1024
+  },
+  "config": {},
+  "git_rev": "da3ce1c",
+  "run_at": "2026-12-05T22:04:36+00:00"
+ }
+}

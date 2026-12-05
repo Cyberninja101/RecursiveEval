@@ -1,0 +1,16 @@
+{
+  "task_id": "local-smoke",
+  "mode": "dev",
+  "workload": "W1",
+  "scale": 1,
+  "clients": 4,
+  "jobs": 2,
+  "tier": "S",
+  "tier_spec": {"vcpu": 1, "mem_mib": 1024},
+  "loadgen_spec": {"vcpu": 1, "mem_mib": 512},
+  "config": {"work_mem": "16MB"},
+  "scenarios": [{"id": "steady", "duration_s": 3, "rate_tps": 100, "latency_cap_ms": 100}],
+  "warmup_s": 1,
+  "seed": 42,
+  "timeout_s": 30
+}

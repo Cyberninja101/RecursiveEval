@@ -1,0 +1,20 @@
+{
+  "task_id": "PGD-FANOUT-01-smoke",
+  "mode": "dev",
+  "workload": "fanout",
+  "bundle_path": "../tasks/fanout/bundles/reference.sql",
+  "scale": 1,
+  "clients": 8,
+  "jobs": 2,
+  "tier": "S",
+  "tier_spec": {"vcpu": 1, "mem_mib": 1024},
+  "loadgen_spec": {"vcpu": 1, "mem_mib": 1024},
+  "config": {},
+  "params": {"n_users": 2000, "history_per_user": 5, "follow_max": 500, "settle_users": 60, "n_heavy": 30},
+  "thresholds": {"G1_fresh_fraction": 0.98, "G5_error_rate": 0.001},
+  "scenarios": [{"id": "S1", "duration_s": 10, "rate_tps": 200, "latency_cap_ms": 50, "freshness_s": 2}],
+  "warmup_s": 2,
+  "settle_s": 3,
+  "seed": 42,
+  "timeout_s": 180
+}

@@ -1,1 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+runs/
+*.egg-info/
+.env*
 scratch/
