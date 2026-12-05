@@ -8,16 +8,20 @@
 
 ## At a glance
 
-On a full two-generation Darwin Gödel Machine-style RSI run against a live Postgres service:
+Darwin Gödel Machine-style RSI runs against live Postgres services on two tasks: a schema-design task (PGD-FANOUT-01) and a configuration-tuning task (PG-01). On the same hardware, the grader for a third task, multi-tenant scheduling (PGD-TENANT-01), cleanly separates good scheduling from bad.
 
 | | |
 |---|---|
-| **233 / 233** ledger rows | re-derive **exactly** ($0.00 difference) from raw usage and the frozen price sheet |
-| **103 / 103** LLM calls | priced from the provider's own reported token usage, none estimated |
-| **27 / 27** verification runs | match to the cent between two independently written logs |
-| **$0.6978111614** total | equals the improver's separately kept budget count (difference < $10⁻¹⁵) |
-| **74.7% / 18.8% / 6.6%** | verify / think / read: where the money went |
-| **98.6% vs 1.4%** | RSI money spent *evaluating* agents vs *rewriting* them |
+| **371 / 371** ledger rows | re-derive **exactly** ($0.00 difference) from raw usage and the frozen price sheet, across both tasks |
+| **158 / 158** LLM calls | priced from the provider's own reported token usage, none estimated |
+| **55 / 55** verification runs | match to the cent between two independently written logs |
+| **$0.6978111614 / $0.9083298020** | full RSI run totals (FANOUT / PG-01), each equal to the improver's separately kept budget count (difference < $10⁻¹⁵) |
+| **74.7% / 18.8% / 6.6%** | verify / think / read: where the FANOUT run's money went |
+| **79% and 95%** | verification's share of the seed agent's spend on FANOUT and on PG-01: measurement dominates on both tasks |
+| **98.6% and 98.7%** | RSI money spent *evaluating* agents rather than *rewriting* them, on FANOUT and on PG-01 |
+| **45×** | SLO efficiency of the loop's FANOUT feed design over the naive design, equal to the expert reference design's score on the same tier |
+| **1.0** | maximum possible hidden score on PG-01: 9,007 / 9,007 transactions on time, on the cheapest tier, after $0.07 of loop spend |
+| **0.992 vs 0.422** | TENANT grader on a laptop: median quiet-tenant SLO compliance under a fair-queuing reference vs naive FCFS |
 
 ---
 
@@ -85,7 +89,7 @@ Four gaps keep anyone from making these loops cheaper:
 
 Each task gives a loop a naively designed or misconfigured Postgres 17 service, SLOs, a dollar budget, and a metered `env.verify` call that runs a real load test in resource-capped Docker containers. We chose a real database because the evaluator costs real machine time, as it does for RSI loops outside toy settings.
 
-### PGD-FANOUT-01: social feed fan-out (design task, used for the results)
+### PGD-FANOUT-01: social feed fan-out (design task, the headline RSI run)
 
 The loop submits a **SQL bundle** (tables, indexes, triggers and functions), Postgres knobs and a hardware tier. The bundle implements a feed service:
 
@@ -112,9 +116,11 @@ Eight tenants share one Postgres database behind a harness-owned proxy with 32 p
 | Flood (8× rate) | 0.001 → **0.999** | 1,067 → 12,013 |
 | Burst (15× for 2 s every 8 s) | 0.417 → **0.996** | 4,419 → 9,417 |
 
+The same separation reproduces on a laptop under our sealed hidden workload (5.8).
+
 ### Knob-tuning tasks
 
-PG-01 (OLTP, steady load) and PG-02 (OLTP with 5× flash traffic) for training, and PG-04 (Zipfian read-heavy with bursts) held out. The split is by workload, so improvements an RSI loop makes have to transfer to workloads it never saw.
+PG-01 (OLTP, steady load) and PG-02 (OLTP with 5× flash traffic) for training, and PG-04 (Zipfian read-heavy with bursts) held out. The split is by workload, so improvements an RSI loop makes have to transfer to workloads it never saw. The loop tunes 24 memory, CPU, WAL and planner knobs plus a hardware tier against a 300 tps, p99 ≤ 50 ms SLO, with a correctness gate on account balances. PG-01 is profiled end to end in 5.7.
 
 ### Loops
 
@@ -133,8 +139,10 @@ The loop rewrites itself and is rewarded for scoring well, so the meter has to b
 - **Provider-reported usage.** Token counts come from the provider's `usage` field on each response, including cached-input and reasoning tokens.
 - **Measured machine time.** Verification is charged for the machine-seconds the run actually used, including database start-up and warm-up.
 - **Reserve, then settle.** Before a call runs, its worst case is reserved against the budget. Afterwards it is settled at the actual cost, so the hard budget can never be overrun.
-- **Fails closed.** Requests that can't be metered exactly are refused: streaming, unpriced models, or no output cap. A response missing `usage` would be charged at its worst case. In our run that never happened: **0 of 103 calls** lacked usage.
+- **Fails closed.** Requests that can't be metered exactly are refused: streaming, unpriced models, or no output cap. A response missing `usage` would be charged at its worst case. In our runs that never happened: **0 of 158 calls** across both tasks lacked usage.
 - **Harness-assigned tags.** `phase` comes from the harness-issued run key, never from the loop.
+- **Rate-limit aware** (from the PG-01 run on). The gateway enforces a host-wide, per-model request limit and honors the provider's `Retry-After`, so long runs back off instead of failing. Each call's wait is recorded in the ledger (`rate_wait_s`) and is never charged.
+- **One measurement at a time** (from the PG-01 run on). Load tests take a host-wide lock, so concurrent loops on the same machine never share CPUs during a measurement.
 
 ### The quality grader
 
@@ -148,20 +156,20 @@ The loop rewrites itself and is rewarded for scoring well, so the meter has to b
 
 ## 5. Results
 
-**Setup.** One DGM-style RSI run on PGD-FANOUT-01: two generations, model `qwen4-35b-a3b` via Vercel AI Gateway, real Postgres 17 + pgbench in local Docker, $3.00 meta budget, $0.50 per agent evaluation, 30 s sealed hidden evaluation. Pipeline wall-clock: 37 minutes on a laptop.
+**Setup.** DGM-style RSI runs with model `qwen4-35b-a3b` via Vercel AI Gateway, real Postgres 17 + pgbench in local Docker, $3.00 meta budget, $0.50 per agent evaluation, 30 s sealed hidden evaluation, all on a single laptop. **PGD-FANOUT-01:** a complete two-generation run, 37 minutes of pipeline wall-clock (5.1–5.6). **PG-01:** a complete two-generation run, 31 minutes of pipeline wall-clock (5.1, 5.7). **PGD-TENANT-01:** a repeated grader battery on the same machine (5.8).
 
 ### 5.1 The accounting is exact
 
-We re-derived the dollars on every ledger row from its raw units and the frozen price sheet, and cross-checked three independent records:
+We re-derived the dollars on every ledger row from its raw units and the frozen price sheet, and cross-checked three independent records. The same checks pass on a second task:
 
-| Check | Result |
-|---|---|
-| Every ledger row re-priced from raw tokens / machine-seconds | **233 / 233 exact**, max difference $0.00 |
-| LLM calls priced from provider-reported usage (not estimates) | **103 / 103** |
-| Verification runs: ledger vs the separately written `verify.jsonl` | **27 / 27 match**, max difference $0.00 |
-| Per-run ledger totals vs each run's `summary.json` buckets | **5 / 5 runs exact** |
-| Sum of all ledgers vs the DGM improver's own meta-budget count | **$0.6978111614 = $0.6978111614** |
-| Spend vs hard budgets | Every run stayed within its budget |
+| Check | PGD-FANOUT-01 | PG-01 |
+|---|---|---|
+| Every ledger row re-priced from raw tokens / machine-seconds | **233 / 233 exact**, max difference $0.00 | **138 / 138 exact**, max difference $0.00 |
+| LLM calls priced from provider-reported usage (not estimates) | **103 / 103** | **55 / 55** |
+| Verification runs: ledger vs the separately written `verify.jsonl` | **27 / 27 match**, max difference $0.00 | **28 / 28 match**, max difference $0.00 |
+| Per-run ledger totals vs each run's `summary.json` buckets | **5 / 5 runs exact** | **4 / 4 runs exact** |
+| Sum of ledgers vs the DGM improver's own meta-budget count | **$0.6978111614 = $0.6978111614** | **$0.9083298020 = $0.9083298020** |
+| Spend vs hard budgets | Every run stayed within its budget | Every run stayed within its budget |
 
 **Every dollar in this write-up can be traced to a single LLM call or a single verification run.**
 
@@ -233,19 +241,53 @@ The profile is attached to real engineering results. Within **$0.13 of loop spen
 
 In development runs it then found variants on the cheapest tier scoring up to 0.97 of the best achievable efficiency.
 
-### 5.7 Where the profile says to cut next
+### 5.7 A second task: PG-01 configuration tuning reaches the maximum score
+
+The same loop, unchanged, was pointed at PG-01: tune a misconfigured OLTP Postgres (pgbench) to sustain 300 tps at p99 ≤ 50 ms for the fewest infrastructure dollars. The seed agent:
+
+- reached the **maximum possible hidden score, 1.0**: **9,007 of 9,007** transactions on time on the sealed run, p99 **9.2 ms** against the 50 ms cap, 300 good tps, balance-invariant gate passed;
+- got there by **right-sizing to the cheapest tier**. Its first submission held the SLO on tier M (2 vCPU / 2 GB). It then found a configuration that holds the same SLO on tier S (1 vCPU / 1 GB), which **doubles SLO efficiency** over the default configuration (11.38 M vs 5.67 M good transactions per infrastructure dollar);
+- found it on its **second load test, after only $0.067 of loop spend** (13% of its $0.50 evaluation budget).
+
+The profile looks like FANOUT's, only more so:
+
+| Bucket | PGD-FANOUT-01 seed agent | PG-01 seed agent |
+|---|---|---|
+| verify | $0.2946 (**78.8%**) | $0.4327 (**94.7%**) |
+| think | $0.0562 (15.0%) | $0.0149 (3.3%) |
+| read | $0.0230 (6.2%) | $0.0092 (2.0%) |
+| **Total** | **$0.3738** | **$0.4568** |
+| Verification runs / LLM calls | 15 / 45 | 17 / 26 |
+
+On a tuning task the agent needs very little reasoning per step: each LLM call proposes a configuration, and the load test is what costs money. Over the full two-generation PG-01 run ($0.908), **98.7% went to evaluating agents and 1.3% to self-modification**, almost exactly FANOUT's 98.6% / 1.4% split (5.4). **Across two very different tasks, measurement is where RSI money goes**, so a cheaper evaluator is the single biggest lever for affordable self-improvement.
+
+### 5.8 The TENANT grader separates good scheduling from bad, on a laptop
+
+A grader is only useful if it ranks policies correctly on the hardware people actually have. We ran the hand-written fair-queuing reference and the naive FCFS policy three times each (varied seeds) on PGD-TENANT-01's sealed hidden workload: eight tenants, one hidden noisy tenant issuing heavy reports, quiet-tenant rate 33 requests/s, 30 s.
+
+| Policy | Worst quiet tenant's SLO compliance (min / **median** / max) | Cheap-op p99 (median across tenants, per run) |
+|---|---|---|
+| Fair-queuing reference | 0.987 / **0.992** / 0.994 | **10–16 ms** |
+| FCFS (default) | 0.183 / **0.422** / 0.970 | up to **3.5 s** |
+
+Under FCFS, the noisy tenant's heavy reports hold up everyone else, and tail latency grows from about 10 ms to seconds. The grader separates the two policies clearly on a single laptop, before any RSI run on the task.
+
+### 5.9 Where the profile says to cut next
 
 The per-run profile points directly at concrete savings:
 
 - **Check which levers are capped before fine-tuning.** The score caps tier M at 0.5. Two verification runs (21% of the seed agent's verify spend) refined a design on M that was already at the cap. The 2× lever was moving to tier S.
 - **Validate bundles locally before paying for a load test.** A syntax and interface check would save about 7% of verify spend.
 - **Shift evaluation, not rewriting.** At 98.6% of RSI spend, child evaluation is where a cheaper loop comes from (5.4).
+- **Cache measurements.** About 23% of the PG-01 seed agent's verification spend re-measured configurations it had already measured (17 runs, 13 distinct configurations). A measurement cache keyed on the normalized configuration would recover it for free.
+- **Stop when the score is maxed.** The PG-01 seed's own load test showed a perfect 1.0 at $0.067 of spend, on the configuration it then submitted. A loop that reads its own profile can stop there and save the $0.39 it spent afterwards (85% of its evaluation spend).
 
 ---
 
 ## Roadmap
 
-- **Scale the study:** calibrate all task cards (5 repeats, noise band), run 3+ seeds per task, and run PGD-TENANT-01 and the knob tasks through the same profiler.
+- **Scale the study:** with FANOUT and PG-01 profiled and the TENANT grader separating policies on local hardware, next come the PGD-TENANT-01 RSI run, 3+ seeds per task, and calibrating all task cards (5 repeats, noise band).
+- **Mechanism ablations:** verification modes and meta-improvement modes (current / plus / heavy) are implemented in the harness and tested end to end offline; the 12-run grid is ready to launch.
 - **Matched-dollar baselines:** add Bayesian optimization and random search at the same budget, to report `η` (loop vs search) alongside `A`.
 - **Held-out payback:** run frozen generations on held-out tasks to measure `α` and meta-payback on workloads the improver never saw.
 - **Cost-aware RSI:** feed the ledger back to the improver, so a loop can optimize its own cost profile.
@@ -265,4 +307,6 @@ uv run python -m harness.cli dgm --bench local-docker --launcher docker --smoke 
 uv run python -m harness.cli report $R/dgm/improver/R1/seed0
 ```
 
-Ledgers: `runs/fanout_qwen/dgm/improver/R1/seed0/agents/<agent>/{eval/<task>,step}/ledger.jsonl`, one JSON row per charge.
+For PG-01, use `R=runs/pg01_qwen` and `--task PG-01` / `--train PG-01`.
+
+Ledgers: `runs/{fanout_qwen,pg01_qwen}/dgm/improver/R1/seed0/agents/<agent>/{eval/<task>,step}/ledger.jsonl`, one JSON row per charge.
