@@ -165,7 +165,8 @@ class Orchestrator:
             args=args or {},
         )
         run.incumbents_log = JsonlLog(d / "incumbents.jsonl")
-        run.env = EnvService(run, self.bench, self.hidden, self.prices)
+        run.env = EnvService(run, self.bench, self.hidden, self.prices,
+                             verify_mode=getattr(self, "verify_mode", "current"))
         (d / "loop_code.py").write_text(code)
         self._write_meta(run)
         return self._register(run)

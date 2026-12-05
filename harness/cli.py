@@ -50,6 +50,7 @@ def build(args) -> tuple[Orchestrator, GatewayServer]:
                         run_timeout_s=args.run_timeout_s)
     if args.smoke:
         orch.task_overrides = SMOKE_OVERRIDES
+    orch.verify_mode = args.verify_mode
     base, key = os.environ.get("ALLOCBENCH_UPSTREAM_BASE_URL"), os.environ.get("ALLOCBENCH_UPSTREAM_API_KEY")
     if not base or not key:
         sys.exit("set ALLOCBENCH_UPSTREAM_BASE_URL and ALLOCBENCH_UPSTREAM_API_KEY")
@@ -75,7 +76,7 @@ def main(argv=None) -> None:
         p.add_argument("--regime", default="R1")
         p.add_argument("--prices", default=str(DEFAULT_SHEET))
         p.add_argument("--runs", default=str(REPO_ROOT / "runs"))
-        p.add_argument("--bench", choices=["fake", "fake-integrator", "fake-fanout", "local-docker", "docker", "modal"],
+        p.add_argument("--bench", choices=["fake", "fake-integrator", "fake-fanout", "local-docker", "docker", "modal", "modal-docker"],
                        default="fake")
         p.add_argument("--launcher", choices=["local", "docker", "modal"], default="local")
         p.add_argument("--unsafe-local-loop", action="store_true",
@@ -86,6 +87,8 @@ def main(argv=None) -> None:
         p.add_argument("--public-url", default=None, help="gateway URL reachable from loop sandboxes")
         p.add_argument("--run-timeout-s", type=float, default=4 * 3600)
         p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--verify-mode", default="current", choices=["current", "plus", "heavy"],
+                       help="ablation: verification mechanism of env.verify (harness/verify_modes.py)")
         p.add_argument("--smoke", action="store_true",
                        help="shorten hidden evals (30 s x 1 repeat, max 3 per run): pipeline check, not a result")
 
@@ -119,6 +122,8 @@ def main(argv=None) -> None:
     p.add_argument("--child-budget", type=float, default=None, help="per-train-task budget of each agent evaluation")
     p.add_argument("--step-budget", type=float, default=0.5, help="LLM budget of one diagnose + self-modify step")
     p.add_argument("--max-tokens", type=int, default=8192)
+    p.add_argument("--meta-mode", default="current", choices=["current", "plus", "heavy"],
+                   help="ablation: how each child agent is evaluated (harness/dgm.py META_MODES)")
     p.add_argument("--reasoning-max-tokens", type=int, default=None,
                    help="cap reasoning tokens per call (Vercel `reasoning.max_tokens`); needed for qwen4 / mimo")
 
@@ -159,7 +164,8 @@ def main(argv=None) -> None:
                             generations=args.generations, selfimprove_size=args.selfimprove_size,
                             selfimprove_workers=args.selfimprove_workers, method=args.method, update=args.update,
                             child_budget_usd=args.child_budget, step_budget_usd=args.step_budget, seed=args.seed,
-                            model=args.model, child_args={"max_tokens": args.max_tokens, **(
+                            model=args.model, meta_mode=args.meta_mode, verify_mode=args.verify_mode,
+                            child_args={"max_tokens": args.max_tokens, **(
                                 {"extra_body": {"reasoning": {"max_tokens": args.reasoning_max_tokens}}}
                                 if args.reasoning_max_tokens else {})})
             out = DGM(orch, cfg).run()

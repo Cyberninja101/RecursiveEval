@@ -22,6 +22,9 @@ def get_bench_backend(name: str, **kw):
     if name == "docker":
         from envs.postgres.backends.docker_backend import DockerBench
         return DockerBench(**kw)
+    if name == "modal-docker":  # [jeff] LocalDockerBench inside per-trial Modal VM Sandboxes (dockerd)
+        from envs.postgres.backends.modal_docker import ModalDockerBench
+        return ModalDockerBench(**kw)
     if name == "modal":
         from envs.postgres.backends.modal_backend import ModalBench
         return ModalBench(**kw)

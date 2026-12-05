@@ -26,6 +26,22 @@ from loops.dgm.validate import validate_agent_code
 
 LOG_CLIP_CHARS = 30_000
 
+# Ablation: how the RSI loop evaluates each self-modified child (initial agent: always one evaluation).
+#   current  one evaluation run per train task.
+#   plus     a little more expensive: a child whose fitness beats its parent's gets ONE confirmation evaluation;
+#            fitness = mean of the two (guards selection against lucky runs). Cost = 1 + share of improving children.
+#   heavy    very expensive: every child is evaluated 3 times; fitness = mean.
+META_MODES = {
+    "current": {"evals": 1, "confirm_improvements": False},
+    "plus": {"evals": 1, "confirm_improvements": True},
+    "heavy": {"evals": 3, "confirm_improvements": False},
+}
+
+
+def max_evals(mode: str) -> int:
+    m = META_MODES[mode]
+    return m["evals"] + (1 if m["confirm_improvements"] else 0)
+
 
 @dataclass
 class DGMConfig:
@@ -43,6 +59,8 @@ class DGMConfig:
     seed: int = 0
     model: str | None = None
     child_args: dict = field(default_factory=dict)
+    meta_mode: str = "current"             # ablation: META_MODES
+    verify_mode: str = "current"           # recorded only; the orchestrator applies it (harness/verify_modes.py)
     initial_source: str = SEED_SOURCE
 
 
@@ -145,12 +163,14 @@ class DGM:
     def child_args(self) -> dict:
         return {**({"model": self.cfg.model} if self.cfg.model else {}), **self.cfg.child_args}
 
-    def evaluate(self, agent_id: str, source: str) -> dict:
-        """Run the agent's forward on every train task (meta phase, charged to the root budget)."""
+    def evaluate(self, agent_id: str, source: str, rep: int = 0) -> dict:
+        """Run the agent's forward on every train task (meta phase, charged to the root budget).
+        rep > 0: an extra independent evaluation (meta_mode plus/heavy) in eval_r<rep>/ with its own dev seeds."""
         def one(task_id):
-            run = self.orch.create_task_run("dgm", source, task_id, seed=self.cfg.seed, phase="meta", parent=self.root,
-                                            budget_usd=self.cfg.child_budget_usd,
-                                            run_dir=self.dir / "agents" / agent_id / "eval" / task_id,
+            run = self.orch.create_task_run("dgm", source, task_id, seed=self.cfg.seed + 1000 * rep, phase="meta",
+                                            parent=self.root, budget_usd=self.cfg.child_budget_usd,
+                                            run_dir=self.dir / "agents" / agent_id / ("eval" if rep == 0 else f"eval_r{rep}")
+                                            / task_id,
                                             args=self.child_args())
             self.orch.launch(run)
             return run, self.orch.finish(run)
@@ -170,6 +190,23 @@ class DGM:
         crashed = all(t["exit_code"] not in (0, None) for t in per_task)
         return {"fitness": fit["fitness"], "per_task": per_task, "infra_error_tasks": fit["infra_error_tasks"],
                 "compiled": not crashed and fit["fitness"] is not None}
+
+    def evaluate_child(self, agent_id: str, source: str, parent_fitness: float | None) -> dict:
+        """meta_mode: one, confirmed, or repeated evaluations. per_task (what diagnosis reads) = the first one."""
+        m = META_MODES[self.cfg.meta_mode]
+        evs = [self.evaluate(agent_id, source)]
+        if m["evals"] > 1 and evs[0]["compiled"]:
+            with ThreadPoolExecutor(max_workers=m["evals"] - 1) as ex:
+                evs += list(ex.map(lambda r: self.evaluate(agent_id, source, rep=r), range(1, m["evals"])))
+        elif (m["confirm_improvements"] and evs[0]["compiled"] and parent_fitness is not None
+              and evs[0]["fitness"] > parent_fitness):
+            evs.append(self.evaluate(agent_id, source, rep=1))
+        fits = [e["fitness"] for e in evs if e["fitness"] is not None]
+        out = dict(evs[0])
+        out.update(fitness=(sum(fits) / len(fits)) if fits else None, n_evals=len(evs),
+                   fitness_evals=[e["fitness"] for e in evs],
+                   infra_error_tasks=sorted({t for e in evs for t in e["infra_error_tasks"]}))
+        return out
 
     def save_agent(self, meta: dict, source: str | None) -> None:
         d = self.dir / "agents" / meta["agent_id"]
@@ -208,7 +245,7 @@ class DGM:
             self.save_agent(meta, source if isinstance(source, str) else None)
             return meta
         self.save_agent(meta, source)  # written before evaluation so a crash still leaves the source
-        meta.update(self.evaluate(child_id, source))
+        meta.update(self.evaluate_child(child_id, source, parent.get("fitness")))
         meta["status"] = "evaluated" if meta["compiled"] else "failed_eval"
         self.save_agent(meta, source)
         return meta
@@ -216,7 +253,7 @@ class DGM:
     # ---- outer loop -------------------------------------------------------------------------------------------
     def per_child_usd(self) -> float:
         per_task = [self.cfg.child_budget_usd or self.orch.load_task(t)["budget_usd"] for t in self.cfg.train_tasks]
-        return self.cfg.step_budget_usd + sum(per_task)
+        return self.cfg.step_budget_usd + sum(per_task) * max_evals(self.cfg.meta_mode)
 
     def run(self) -> dict:
         t0 = time.time()
@@ -264,11 +301,12 @@ class DGM:
         out = {
             "run_id": self.root.run_id, "dir": str(self.dir), "stop": stop, "wall_s": time.time() - t0,
             "train_tasks": self.cfg.train_tasks, "meta_budget_usd": self.cfg.meta_budget_usd,
+            "meta_mode": self.cfg.meta_mode, "verify_mode": self.cfg.verify_mode, "seed": self.cfg.seed,
             "meta_spent_usd": self.root.budget.spent,
             "spend": {"selfimprove_steps": spend(steps), "agent_evaluations": spend(evals)},
             "archive": self.archive, "best": best,
             "agents": [{k: a.get(k) for k in ("agent_id", "parent_id", "generation", "entry", "status", "fitness",
-                                              "compiled", "step_llm_usd")}
+                                              "compiled", "step_llm_usd", "n_evals", "fitness_evals")}
                        | {"scores": {t["task_id"]: t["score"] for t in a.get("per_task", [])}}
                        for a in self.agents.values()],
         }

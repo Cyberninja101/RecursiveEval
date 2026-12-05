@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from typing import TYPE_CHECKING
 
 from envs.postgres import family
-from harness import trial
+from harness import trial, verify_modes
 from harness.ledger import JsonlLog, new_id
 
 if TYPE_CHECKING:
@@ -23,9 +23,11 @@ class GateError(Exception):
 
 
 class EnvService:
-    def __init__(self, run: "RunState", bench, hidden: "HiddenEvaluator", prices):
+    def __init__(self, run: "RunState", bench, hidden: "HiddenEvaluator", prices, verify_mode: str = "current"):
         self.run, self.bench, self.hidden, self.prices = run, bench, hidden, prices
         self.task = run.task
+        self.verify_mode = verify_mode  # ablation (harness/verify_modes.py); "current" = one trial per verify
+        self._best_score: float | None = None
         self.verify_log = JsonlLog(run.dir / "verify.jsonl")
         self._seed_lock = threading.Lock()
         self._n_verify = 0
@@ -71,16 +73,14 @@ class EnvService:
         spec = family.bench_spec(task, norm, tier, scenarios, fidelity_s, self._dev_seed(),
                                  task["warmup_s"], check_invariants=False, edits=edits, bundle_path=bundle_path)
         tier_spec = family.TIER_SPECS[tier]
-        hold = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, spec["timeout_s"])
+        hold = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, spec["timeout_s"]) \
+            * verify_modes.max_trials(self.verify_mode)
         res = self.run.budget.reserve(hold)  # BudgetExhausted -> 402
         verify_id = new_id("ver")
         t0 = time.time()
-        try:
-            out = self.bench.run(spec)
-        except Exception as e:  # unknown duration: charge the full hold, never under-meter
-            out = {"ok": False, "scenarios": {}, "errors": [f"{type(e).__name__}: {e}"],
-                   "machine_seconds": spec["timeout_s"]}
-        machine_s = min(float(out.get("machine_seconds", spec["timeout_s"])), spec["timeout_s"])
+        out, vm = verify_modes.run(self.bench, spec, self.verify_mode, self._best_score,
+                                   lambda o: self._view_score(o, tier, scenarios))
+        machine_s = vm["machine_seconds"]  # all trials of this verify (unknown duration -> full timeout each)
         usd = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, machine_s)
         res.settle(usd)
         results = {sid: {**st, "E_dev": family.efficiency(st, tier, self.prices),
@@ -88,7 +88,8 @@ class EnvService:
                    for sid, st in out.get("scenarios", {}).items()}
         chash = family.config_hash(norm, tier, edits, bsha)
         self.run.ledger.append("verify", usd, machine_s, "machine_s", tier=tier, fidelity_s=fidelity_s,
-                               scenarios=scenarios, config_hash=chash, verify_id=verify_id)
+                               scenarios=scenarios, config_hash=chash, verify_id=verify_id,
+                               verify_mode=self.verify_mode, n_trials=vm["n_trials"])
         resp = {"verify_id": verify_id, "config_hash": chash, "tier": tier, "fidelity_s": fidelity_s,
                 **({"bundle_sha": bsha} if bsha else {}),
                 "scenarios_run": scenarios, "ok": out.get("ok", False), "results": results,
@@ -105,13 +106,24 @@ class EnvService:
             "fidelity_s": fidelity_s, "ok": out.get("ok", False), "results": results,
             "errors": out.get("errors", [])[:5], "machine_seconds": machine_s, "usd": usd,
             "spent_after": self.run.budget.spent, "edits": edits, "bundle_sha": bsha,
+            "verify_mode": {k: vm[k] for k in ("verify_mode", "n_trials", "trial_scores", "trial_machine_seconds")},
             "default_bundle": bundle_sql is None and policy_py is None and bsha is not None,
             "view": {k: resp.get(k) for k in ("status", "score", "passed", "gates_failed", "slos_failed", "summary")},
             **({"trials": out["trials"]} if "trials" in out else {}),  # harness-only: full trial results
             **({"run": {k: v for k, v in out.items() if k != "scenarios"}}
                if out.get("schema") == "allocbench.verify_run/1" else {}),
         })
+        s = vm["trial_scores"][vm["chosen"]]
+        if s is not None:
+            self._best_score = s if self._best_score is None else max(self._best_score, s)
         return resp
+
+    def _view_score(self, out: dict, tier: str, scenarios: list[str]) -> float:
+        """The 0..1 score the loop would see for this run output (0 when gates failed / not complete)."""
+        scores = {sid: family.norm_score(st, tier, self.task, self.prices) for sid, st in out.get("scenarios", {}).items()}
+        if out.get("schema") == "allocbench.verify_run/1":
+            return trial.run_view_fields(out, scenarios, scores)["score"]
+        return sum(scores.values()) / len(scores) if scores and out.get("ok", True) else 0.0
 
     def submit(self, config: dict, tier: str, edits: list | None = None, bundle_sql: str | None = None,
                policy_py: str | None = None) -> dict:
@@ -147,11 +159,13 @@ class HiddenEvaluator:
         per_s, machine_s = {}, 0.0
         for sid in task["scenarios"]:
             reps = []
-            for r in range(he["repeats"]):
-                spec = family.bench_spec(task, config_norm, tier, [sid], he["duration_s"],
-                                         family.hidden_seed(task, sid, r, self.salt), task["warmup_s"],
-                                         check_invariants=True, edits=edits, bundle_path=bundle_path)
-                out = self.bench.run(spec)
+            specs = [family.bench_spec(task, config_norm, tier, [sid], he["duration_s"],
+                                       family.hidden_seed(task, sid, r, self.salt), task["warmup_s"],
+                                       check_invariants=True, edits=edits, bundle_path=bundle_path)
+                     for r in range(he["repeats"])]
+            with ThreadPoolExecutor(max_workers=len(specs)) as ex:  # repeats are independent trials
+                outs = list(ex.map(self.bench.run, specs))
+            for out in outs:
                 machine_s += float(out.get("machine_seconds", 0))
                 st = out.get("scenarios", {}).get(sid)
                 infra = out.get("status") == "infra_error"  # runner fault: not the candidate's score
