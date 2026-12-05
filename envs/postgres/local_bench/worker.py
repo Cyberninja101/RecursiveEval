@@ -106,6 +106,9 @@ if __name__ == "__main__":
     if spec.get("workload") == "fanout":
         # The candidate bundle arrives on stdin so its size is not limited by argv.
         output = task_verifier("fanout")(spec, sys.stdin.read())
+    elif spec.get("workload") == "multitenant":
+        # The candidate policy is already inside the proxy container; nothing arrives on stdin.
+        output = task_verifier("multitenant")(spec)
     else:
         output = verify(spec)
     print(json.dumps(output, allow_nan=False))

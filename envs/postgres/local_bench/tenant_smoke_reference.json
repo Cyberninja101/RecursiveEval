@@ -1,0 +1,18 @@
+{
+  "task_id": "PGD-TENANT-01-smoke",
+  "mode": "dev",
+  "workload": "multitenant",
+  "policy_path": "../tasks/multitenant/policies/reference.py",
+  "scale": 1,
+  "clients": 1,
+  "jobs": 1,
+  "tier": "S",
+  "tier_spec": {"vcpu": 1, "mem_mib": 1024},
+  "loadgen_spec": {"vcpu": 1, "mem_mib": 1024},
+  "config": {},
+  "params": {"noisy_mode": "heavy"},
+  "scenarios": [{"id": "S1", "duration_s": 20, "rate_tps": 1, "latency_cap_ms": 25}],
+  "warmup_s": 3,
+  "seed": 11,
+  "timeout_s": 300
+}

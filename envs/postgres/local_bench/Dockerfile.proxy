@@ -1,0 +1,4 @@
+FROM python:3.12-slim
+RUN pip install --no-cache-dir "psycopg[binary]==3.2.3" && mkdir -p /policy /opt/proxy
+COPY tasks/multitenant/proxy.py tasks/multitenant/policy_host.py /opt/proxy/
+ENTRYPOINT ["python3", "-u", "/opt/proxy/proxy.py"]
