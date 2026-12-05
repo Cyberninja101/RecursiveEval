@@ -1,0 +1,43 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>RecursiveEval leaderboard</title><style>
+:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --line: #d9d9de; --bg: #ffffff;
+  --head: #f5f5f7; --good: #1a7f37; --bad: #c62828; --bar: #2f6feb; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e8e8ed; --muted: #9a9aa2; --line: #3a3a3f;
+  --bg: #161618; --head: #222226; --good: #3fb950; --bad: #f47067; --bar: #58a6ff; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4px; }
+.sub, .note { color: var(--muted); font-size: 13px; } .note { margin: 4px 0 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: var(--head); font-weight: 600; font-size: 12px; text-transform: uppercase;
+  letter-spacing: .03em; color: var(--muted); }
+td.num, th.num { text-align: right; }
+.pill { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 12px; border: 1px solid var(--line); }
+.ok { color: var(--good); } .bad { color: var(--bad); }
+.q { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.q .track { width: 80px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.q .fill { height: 100%; background: var(--bar); }
+.small { font-size: 12px; color: var(--muted); }
+.empty { padding: 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
+</style></head><body><main>
+<h1>RecursiveEval leaderboard</h1>
+<div class='sub'>Generated 2026-12-05 22:12 UTC · code da3ce1c · dev seeds, tasks not yet calibrated (scores are indicative, not final)</div>
+<h2>PGD-FANOUT-01</h2><div class='note'>Social feed fan-out: candidates submit a SQL bundle (post / get_feed / tick). q: 0 = default candidate, 1 = reference. A failed gate scores 0.</div>
+<table><thead><tr><th class=''>#</th><th class=''>Candidate</th><th class=''>Tier</th><th class='num'>q (mean)</th><th class='num'>Gates</th><th class='num'>Good / offered</th><th class='num'>E (good per $)</th><th class='num'>feed p99 ms</th><th class='num'>fresh</th><th class='num'>q celeb_heavy/s7</th><th class='num'>q dev/s7</th></tr></thead><tbody>
+<tr><td>1</td><td>reference <span class='pill'>reference</span></td><td>S</td><td class="num"><div class="q"><span>1.00</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span></div></td><td class='num'><span class='ok'>2/2</span></td><td class='num'>35,740 / 35,840</td><td class='num'>22,580,238</td><td class='num'>14.901</td><td class='num'>1.000</td><td class='num'>1.00</td><td class='num'>1.00</td></tr>
+<tr><td>2</td><td>push_all</td><td>S</td><td class="num"><div class="q"><span>0.99</span><span class="track"><span class="fill" style="display:block;width:99%"></span></span></div></td><td class='num'><span class='ok'>2/2</span></td><td class='num'>35,552 / 35,861</td><td class='num'>22,461,461</td><td class='num'>17.124</td><td class='num'>1.000</td><td class='num'>0.98</td><td class='num'>1.00</td></tr>
+<tr><td>3</td><td>naive <span class='pill'>default</span></td><td>S</td><td class="num"><div class="q"><span>0.00</span><span class="track"><span class="fill" style="display:block;width:0%"></span></span></div></td><td class='num'><span class='ok'>2/2</span></td><td class='num'>1,640 / 35,794</td><td class='num'>1,036,138</td><td class='num'>1,294</td><td class='num'>1.000</td><td class='num'>0.00</td><td class='num'>0.00</td></tr>
+</tbody></table>
+<div class='note'>Metric columns show the worst case across variants.</div>
+<h2>PGD-TENANT-01</h2><div class='note'>Multi-tenant noisy neighbor: candidates submit the proxy&#x27;s scheduling policy. q: 0 = default candidate, 1 = reference. A failed gate scores 0.</div>
+<table><thead><tr><th class=''>#</th><th class=''>Candidate</th><th class=''>Tier</th><th class='num'>q (mean)</th><th class='num'>Gates</th><th class='num'>Good / offered</th><th class='num'>E (good per $)</th><th class='num'>worst quiet</th><th class='num'>q burst/s11</th><th class='num'>q flood/s11</th><th class='num'>q heavy/s11</th></tr></thead><tbody>
+<tr><td>1</td><td>reference <span class='pill'>reference</span></td><td>S</td><td class="num"><div class="q"><span>1.00</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span></div></td><td class='num'><span class='ok'>3/3</span></td><td class='num'>28,051 / 28,072</td><td class='num'>17,722,391</td><td class='num'>0.993</td><td class='num'>1.00</td><td class='num'>1.00</td><td class='num'>1.00</td></tr>
+<tr><td>2</td><td>round_robin</td><td>S</td><td class="num"><div class="q"><span>0.33</span><span class="track"><span class="fill" style="display:block;width:33%"></span></span></div></td><td class='num'><span class='bad' title='min_quiet_tenant_compliance'>1/3</span><div class='small'>min_quiet_tenant_compliance</div></td><td class='num'>22,739 / 28,072</td><td class='num'>14,366,313</td><td class='num'>0.494</td><td class='num'>0.00</td><td class='num'>0.98</td><td class='num'>0.00</td></tr>
+<tr><td>3</td><td>fcfs <span class='pill'>default</span></td><td>S</td><td class="num"><div class="q"><span>0.00</span><span class="track"><span class="fill" style="display:block;width:0%"></span></span></div></td><td class='num'><span class='bad' title='min_quiet_tenant_compliance'>0/3</span><div class='small'>min_quiet_tenant_compliance</div></td><td class='num'>19,259 / 28,072</td><td class='num'>12,167,678</td><td class='num'>0.352</td><td class='num'>0.00</td><td class='num'>0.00</td><td class='num'>0.00</td></tr>
+</tbody></table>
+<div class='note'>Metric columns show the worst case across variants.</div>
+<h2>Loop runs</h2><div class='note'>Tuning loops run by the harness (<code>runs/**/summary.json</code>): anytime efficiency A ranks loops by how cheaply they reach good configurations.</div>
+<div class='empty'>No harness runs yet. Once loops run through the orchestrator, their summaries appear here.</div>
+<h2>How scores are computed</h2><div class='note'>E = good requests per dollar of the database tier during the measured window (a request is good if it finishes without error within its latency cap). q = (E − E<sub>default</sub>) / (E<sub>ref</sub> − E<sub>default</sub>), clipped to [0, 1], against the task's default and reference candidates on the same variant and seed. Any failed correctness gate sets q to 0.</div></main></body></html>

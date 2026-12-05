@@ -1,0 +1,16 @@
+task_id,candidate,role,variant,seed,tier,status,failed_gates,n_good,n_scheduled,E,q,path
+PGD-FANOUT-01,naive,default,celeb_heavy,7,S,ok,,1466,17894,1852413.4,0.0000,results/local/PGD-FANOUT-01/naive/celeb_heavy_seed7.json
+PGD-FANOUT-01,naive,default,dev,7,S,ok,,174,17900,219863.5,0.0000,results/local/PGD-FANOUT-01/naive/dev_seed7.json
+PGD-FANOUT-01,push_all,sample,celeb_heavy,7,S,ok,,17638,17927,22287086.2,0.9844,results/local/PGD-FANOUT-01/push_all/celeb_heavy_seed7.json
+PGD-FANOUT-01,push_all,sample,dev,7,S,ok,,17914,17934,22635835.2,1.0000,results/local/PGD-FANOUT-01/push_all/dev_seed7.json
+PGD-FANOUT-01,reference,reference,celeb_heavy,7,S,ok,,17894,17915,22610563.6,1.0000,results/local/PGD-FANOUT-01/reference/celeb_heavy_seed7.json
+PGD-FANOUT-01,reference,reference,dev,7,S,ok,,17846,17925,22549911.5,1.0000,results/local/PGD-FANOUT-01/reference/dev_seed7.json
+PGD-TENANT-01,fcfs,default,burst,11,S,ok,min_quiet_tenant_compliance,3616,9696,6853677.0,0.0000,results/local/PGD-TENANT-01/fcfs/burst_seed11.json
+PGD-TENANT-01,fcfs,default,flood,11,S,ok,min_quiet_tenant_compliance,10166,12015,19268385.1,0.0000,results/local/PGD-TENANT-01/fcfs/flood_seed11.json
+PGD-TENANT-01,fcfs,default,heavy,11,S,ok,min_quiet_tenant_compliance,5477,6361,10380970.4,0.0000,results/local/PGD-TENANT-01/fcfs/heavy_seed11.json
+PGD-TENANT-01,reference,reference,burst,11,S,ok,,9696,9696,18377558.8,1.0000,results/local/PGD-TENANT-01/reference/burst_seed11.json
+PGD-TENANT-01,reference,reference,flood,11,S,ok,,12009,12015,22761561.8,1.0000,results/local/PGD-TENANT-01/reference/flood_seed11.json
+PGD-TENANT-01,reference,reference,heavy,11,S,ok,,6346,6361,12028051.6,1.0000,results/local/PGD-TENANT-01/reference/heavy_seed11.json
+PGD-TENANT-01,round_robin,sample,burst,11,S,ok,min_quiet_tenant_compliance,4677,9696,8864670.2,0.0000,results/local/PGD-TENANT-01/round_robin/burst_seed11.json
+PGD-TENANT-01,round_robin,sample,flood,11,S,ok,,11964,12015,22676269.9,0.9756,results/local/PGD-TENANT-01/round_robin/flood_seed11.json
+PGD-TENANT-01,round_robin,sample,heavy,11,S,ok,min_quiet_tenant_compliance,6098,6361,11557998.5,0.0000,results/local/PGD-TENANT-01/round_robin/heavy_seed11.json

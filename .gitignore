@@ -3,7 +3,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 runs/
-results/
 *.egg-info/
 .env*
 scratch/

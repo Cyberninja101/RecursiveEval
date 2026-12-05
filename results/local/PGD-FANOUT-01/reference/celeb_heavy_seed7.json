@@ -1,0 +1,188 @@
+{
+ "schema": "allocbench.verify_run/1",
+ "ok": true,
+ "status": "ok",
+ "scenarios": {
+  "S1": {
+   "n_scheduled": 17915,
+   "n_completed": 17915,
+   "n_good": 17894,
+   "n_late": 21,
+   "n_skipped": 0,
+   "n_failed": 0,
+   "p50_ms": 1.649,
+   "p95_ms": 6.619,
+   "p99_ms": 12.609,
+   "good_tps": 596.4666666666667,
+   "slo_compliance": 0.9988277979346916,
+   "error_rate": 0.0,
+   "slo_met": true,
+   "duration_s": 30,
+   "latency_cap_ms": 25,
+   "n_offered": 18000,
+   "by_script": {
+    "post": {
+     "n_scheduled": 2627,
+     "n_completed": 2627,
+     "n_good": 2614,
+     "n_late": 13,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "p50_ms": 2.694,
+     "p95_ms": 8.851,
+     "p99_ms": 18.121,
+     "good_tps": 87.13333333333334,
+     "slo_compliance": 0.9950513894175866,
+     "error_rate": 0.0,
+     "slo_met": true,
+     "duration_s": 30,
+     "latency_cap_ms": 25
+    },
+    "feed": {
+     "n_scheduled": 15288,
+     "n_completed": 15288,
+     "n_good": 15280,
+     "n_late": 8,
+     "n_skipped": 0,
+     "n_failed": 0,
+     "p50_ms": 1.515,
+     "p95_ms": 6.011,
+     "p99_ms": 11.865,
+     "good_tps": 509.3333333333333,
+     "slo_compliance": 0.9994767137624281,
+     "error_rate": 0.0,
+     "slo_met": true,
+     "duration_s": 30,
+     "latency_cap_ms": 25
+    }
+   },
+   "tick": {
+    "n": 323,
+    "n_completed": 323,
+    "p50_ms": 1.597,
+    "max_ms": 21.964,
+    "exit_code": 0
+   },
+   "probe": {
+    "n": 119,
+    "fresh": 119,
+    "missing": 0,
+    "wrong": 0,
+    "dup": 0,
+    "misordered": 0,
+    "unanswered": 0,
+    "read_errors": 0
+   },
+   "settled": {
+    "n": 296,
+    "fresh": 296,
+    "missing": 0,
+    "wrong": 0,
+    "dup": 0,
+    "misordered": 0,
+    "unanswered": 0,
+    "read_errors": 0
+   },
+   "checks": [
+    {
+     "id": "G1",
+     "kind": "gate",
+     "name": "feed_items_invalid",
+     "passed": true,
+     "value": 0,
+     "threshold": 0,
+     "unit": "items",
+     "detail": "returned ids must be distinct posts by followed accounts, newest first"
+    },
+    {
+     "id": "G1",
+     "kind": "gate",
+     "name": "settled_posts_missing",
+     "passed": true,
+     "value": 0,
+     "threshold": 0,
+     "unit": "posts",
+     "detail": "after 5s of settle, 296 sampled feeds must be exact"
+    },
+    {
+     "id": "G1",
+     "kind": "gate",
+     "name": "fresh_probe_fraction",
+     "passed": true,
+     "value": 1.0,
+     "threshold": 0.98,
+     "unit": "fraction",
+     "detail": "probed feeds must hold every qualifying post older than 2s"
+    },
+    {
+     "id": "G5",
+     "kind": "gate",
+     "name": "error_rate",
+     "passed": true,
+     "value": 0.0,
+     "threshold": 0.001,
+     "unit": "fraction",
+     "detail": ""
+    }
+   ]
+  }
+ },
+ "phases": {
+  "data_load_s": 1.2501558339999974,
+  "bundle_load_s": 2.4962565009998343,
+  "S1_warmup_s": 5.024625919000073,
+  "S1_s": 35.02349593299982,
+  "pg_start_s": 1.1131765842437744
+ },
+ "checks": [
+  {
+   "id": "C1",
+   "kind": "gate",
+   "name": "interface_contract",
+   "passed": true,
+   "value": null,
+   "threshold": null,
+   "unit": null,
+   "detail": ""
+  }
+ ],
+ "invariant": {
+  "ok": true
+ },
+ "errors": [],
+ "sut_bytes_after_load": 79052800,
+ "sut_bytes_after_run": 85999616,
+ "machine_seconds": 46.431541583966464,
+ "resources": {
+  "vcpu": 1,
+  "mem_mib": 1024,
+  "cpu_usage_us": 19118840,
+  "memory_peak_bytes": 624857088,
+  "oom_kills": 0
+ },
+ "trial_id": "recursiveeval-69d91afca4d0",
+ "task_id": "PGD-FANOUT-01",
+ "loadgen_limits": {
+  "vcpu": 1,
+  "mem_mib": 1024
+ },
+ "images": {
+  "postgres": "postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+  "verifier": "recursiveeval-local-verifier:aca8a9603eaccbe7"
+ },
+ "meta": {
+  "task_id": "PGD-FANOUT-01",
+  "variant": "celeb_heavy",
+  "seed": 7,
+  "candidate": "reference",
+  "role": "reference",
+  "tier": "S",
+  "tier_spec": {
+   "vcpu": 1,
+   "mem_mib": 1024
+  },
+  "config": {},
+  "git_rev": "da3ce1c",
+  "run_at": "2026-12-05T22:11:03+00:00"
+ }
+}
