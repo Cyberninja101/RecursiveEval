@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RecursiveEval: think or measure?</title>
+<meta name="description" content="RecursiveEval measures how efficiently self-improving loops turn dollars into service quality: by thinking (model tokens) or by measuring (verification runs).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #07061a;
+  --surface: #0d0b1f;
+  --surface-2: #15122e;
+  --line: #2c2756;
+  --text: #ecebff;
+  --text-2: #a9a5d6;
+  --neon-yellow: #ffd23f;
+  --neon-pink: #ff3d81;
+  --neon-cyan: #3df2ff;
+  --neon-green: #5dff7a;
+  /* data colours: validated for dark surface, fixed per entity */
+  --loop-bo: #12a9c4;
+  --loop-agent: #f2508c;
+  --loop-oneshot: #cc8f08;
+  --loop-random: #9887ef;
+  --loop-rsi: #22b24c;
+  --b-think: #f2508c;
+  --b-read: #9887ef;
+  --b-verify: #cc8f08;
+  --b-meta: #12a9c4;
+  --px: "Press Start 2P", "Courier New", monospace;
+  --vt: "VT323", "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: var(--vt); font-size: 22px; line-height: 1.3;
+}
+body::after { /* CRT scanlines */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.16) 2px 4px);
+}
+a { color: var(--neon-cyan); }
+a:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid var(--neon-yellow); outline-offset: 3px; }
+h1, h2, h3, .px { font-family: var(--px); font-weight: 400; letter-spacing: .02em; }
+h2 { font-size: 20px; line-height: 1.5; color: var(--neon-yellow); margin: 0 0 6px; text-shadow: 3px 3px 0 #7a2b00; }
+h3 { font-size: 12px; line-height: 1.6; color: var(--neon-cyan); margin: 0 0 10px; }
+p { margin: 0 0 14px; max-width: 68ch; }
+code { font-family: var(--vt); color: var(--neon-green); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+section { padding: 56px 0 24px; }
+.sub { color: var(--text-2); margin-bottom: 22px; }
+
+/* sample banner */
+#sample-banner {
+  display: none; background: var(--neon-yellow); color: #1a1200; font-family: var(--px); font-size: 10px;
+  line-height: 1.6; padding: 8px 12px; text-align: center; position: sticky; top: 0; z-index: 40;
+}
+body.sample #sample-banner { display: block; }
+.stamp { display: none; font-family: var(--px); font-size: 9px; color: #1a1200; background: var(--neon-yellow); padding: 4px 6px; }
+body.sample .stamp { display: inline-block; }
+
+/* top HUD */
+.hud { display: flex; justify-content: space-between; gap: 16px; font-family: var(--px); font-size: 10px; padding: 16px 0; color: var(--text); flex-wrap: wrap; }
+.hud span b { color: var(--neon-pink); font-weight: 400; }
+.hud nav { display: flex; gap: 18px; flex-wrap: wrap; }
+.hud nav a { color: var(--text-2); text-decoration: none; }
+.hud nav a:hover { color: var(--neon-yellow); }
+
+/* hero */
+.hero { text-align: center; padding: 48px 0 0; position: relative; overflow: hidden; }
+.hero h1 {
+  font-size: clamp(22px, 6vw, 58px); margin: 0 0 22px; line-height: 1.25; color: var(--neon-yellow);
+  text-shadow: 4px 4px 0 var(--neon-pink), 8px 8px 0 #3a1466;
+}
+.hero .tag { font-family: var(--px); font-size: clamp(10px, 1.6vw, 14px); line-height: 1.9; color: var(--text); max-width: 760px; margin: 0 auto 10px; }
+.hero .tag em { font-style: normal; color: var(--neon-pink); }
+.hero .tag strong { font-weight: 400; color: var(--neon-cyan); }
+.hero .lede { margin: 18px auto 28px; color: var(--text-2); }
+.versus { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; max-width: 760px; margin: 0 auto 8px; font-family: var(--px); font-size: 10px; }
+.versus .side { text-align: left; }
+.versus .side.r { text-align: right; }
+.versus .bar { height: 22px; background: var(--surface-2); box-shadow: 0 0 0 3px var(--text); margin-top: 8px; display: flex; }
+.versus .side.r .bar { justify-content: flex-end; }
+.versus .fill { height: 100%; width: 0; }
+.versus .vs { color: var(--neon-yellow); font-size: 18px; text-shadow: 2px 2px 0 var(--neon-pink); }
+.versus-cap { color: var(--text-2); font-size: 18px; margin: 0 auto 30px; }
+.btn {
+  display: inline-block; font-family: var(--px); font-size: 12px; color: #1a1200; background: var(--neon-yellow);
+  padding: 14px 18px; text-decoration: none; border: 0; cursor: pointer;
+  box-shadow: 4px 4px 0 var(--neon-pink); margin: 0 8px 14px;
+}
+.btn:hover { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--neon-pink); }
+.btn.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 3px var(--text), 4px 4px 0 var(--line); }
+.blink { animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.floor { /* perspective grid */
+  height: 150px; margin-top: 26px;
+  background:
+    linear-gradient(to bottom, var(--bg), rgba(7,6,26,0) 70%),
+    repeating-linear-gradient(to right, rgba(255,61,129,.55) 0 2px, transparent 2px 60px),
+    repeating-linear-gradient(to bottom, rgba(255,61,129,.55) 0 2px, transparent 2px 30px);
+  transform: perspective(300px) rotateX(58deg); transform-origin: top center;
+}
+
+/* panels */
+.panel { background: var(--surface); box-shadow: 0 0 0 3px var(--line), 6px 6px 0 #000; padding: 20px; margin-bottom: 26px; position: relative; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.grid { display: grid; gap: 22px; }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.card { background: var(--surface); box-shadow: 0 0 0 3px var(--line); padding: 16px; }
+.card p { margin-bottom: 6px; }
+.card .big { font-family: var(--px); font-size: 22px; color: var(--text); margin: 6px 0 10px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; border-top: 2px dotted var(--line); padding: 3px 0; }
+.kv span:first-child { color: var(--text-2); }
+.badge { font-family: var(--px); font-size: 8px; padding: 4px 6px; box-shadow: inset 0 0 0 2px currentColor; color: var(--text-2); white-space: nowrap; }
+.badge.hot { color: var(--neon-pink); }
+.sw { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: baseline; }
+
+/* controls */
+.controls { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.seg { display: inline-flex; box-shadow: 0 0 0 3px var(--line); }
+.seg button { font-family: var(--px); font-size: 9px; background: var(--surface-2); color: var(--text-2); border: 0; padding: 9px 10px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--neon-cyan); color: #00222a; }
+.controls label { font-family: var(--px); font-size: 9px; color: var(--text-2); }
+select { font-family: var(--vt); font-size: 20px; background: var(--surface-2); color: var(--text); border: 3px solid var(--line); padding: 2px 8px; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 22px; }
+th { font-family: var(--px); font-size: 9px; line-height: 1.6; color: var(--neon-cyan); text-align: right; padding: 8px 10px; border-bottom: 3px solid var(--line); vertical-align: bottom; white-space: nowrap; }
+td { text-align: right; padding: 7px 10px; border-bottom: 2px dotted var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
+td.rank { font-family: var(--px); font-size: 11px; color: var(--neon-yellow); }
+tr.first td { background: rgba(255,210,63,.08); }
+td small, .note { color: var(--text-2); font-size: 18px; }
+td.main { font-family: var(--px); font-size: 13px; }
+
+/* charts */
+svg text { font-family: var(--vt); fill: var(--text-2); font-size: 18px; }
+svg .lab { fill: var(--text); }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 8px; font-size: 20px; }
+#tip { position: fixed; z-index: 60; pointer-events: none; display: none; background: #000; box-shadow: 0 0 0 2px var(--text); padding: 8px 10px; font-size: 19px; line-height: 1.25; min-width: 150px; }
+#tip .t { color: var(--text-2); }
+#tip .r { display: flex; justify-content: space-between; gap: 16px; }
+.coinrow { display: grid; grid-template-columns: 130px 1fr 250px; gap: 12px; align-items: center; margin-bottom: 10px; }
+.coinbar { display: flex; gap: 2px; height: 26px; }
+.coinbar div { height: 100%; min-width: 0; overflow: hidden; color: #0b0718; font-size: 18px; line-height: 26px; padding-left: 5px; white-space: nowrap; }
+.coinrow .tot { color: var(--text-2); font-size: 19px; text-align: right; }
+@media (max-width: 640px) { .coinrow { grid-template-columns: 1fr; gap: 3px; } .coinrow .tot { text-align: left; } }
+.lvl-bar { height: 14px; background: var(--surface-2); margin: 2px 0 8px; }
+.lvl-bar div { height: 100%; }
+.arrow { font-family: var(--px); color: var(--neon-green); font-size: 11px; }
+ol.steps { padding-left: 1.3em; margin: 0; }
+ol.steps li { margin-bottom: 6px; }
+footer { padding: 40px 0 70px; color: var(--text-2); text-align: center; }
+footer .px { font-size: 10px; line-height: 2; }
+#err { display: none; color: var(--neon-pink); }
+@media (prefers-reduced-motion: reduce) { .blink { animation: none; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div id="sample-banner" role="status">SAMPLE DATA: these numbers are placeholders for layout, not measured results</div>
+<div id="tip" role="tooltip"></div>
+
+<div class="wrap">
+  <div class="hud">
+    <span>1UP <b id="hud-version">v0</b></span>
+    <nav aria-label="Sections">
+      <a href="#play">HOW TO PLAY</a><a href="#scores">HIGH SCORES</a><a href="#curve">CURVES</a><a href="#coins">COINS</a><a href="#rsi">LEVEL UP</a><a href="#stages">STAGES</a><a href="#rules">RULES</a>
+    </nav>
+    <span>CREDIT <b id="hud-credit">$-.--</b></span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>RECURSIVE<wbr>EVAL</h1>
+    <p class="tag">When an improvement loop spends a dollar, does it buy more by <em>THINKING</em> or by <strong>MEASURING</strong>?</p>
+    <p class="lede">A benchmark for the compute-allocation efficiency of self-improving systems loops. Frontier AI Evals Hackathon at Cornell, Systems track.</p>
+    <div class="versus" aria-hidden="true">
+      <div class="side"><span>THINK</span><div class="bar"><div class="fill" id="vs-think" style="background:var(--b-think)"></div></div></div>
+      <div class="vs">VS</div>
+      <div class="side r"><span>MEASURE</span><div class="bar"><div class="fill" id="vs-measure" style="background:var(--b-verify)"></div></div></div>
+    </div>
+    <p class="versus-cap" id="vs-cap">&nbsp;</p>
+    <a class="btn" href="#scores"><span class="blink">&#9654;</span> PRESS START</a>
+    <a class="btn ghost" id="repo-btn" href="https://github.com/Cyberninja101/RecursiveEval">VIEW REPO</a>
+    <p id="err">Could not load results.json. If you opened this file directly, run <code>python3 -m http.server</code> inside <code>docs/</code> and open http://localhost:8000.</p>
+  </div>
+  <div class="floor" aria-hidden="true"></div>
+</header>
+
+<main class="wrap">
+
+<section id="play">
+  <h2>HOW TO PLAY</h2>
+  <p class="sub">One misconfigured database, one dollar budget, two ways to spend it.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1. INSERT COIN</h3><p>A loop receives a misconfigured Postgres service, a set of SLOs and a hard dollar budget. The loop can be an LLM agent, a classical optimizer or a recursively self-improving (RSI) loop.</p></div>
+    <div class="card"><h3>2. SPEND IT</h3><p>Every model token (<code>think</code>, <code>read</code>) and every load test (<code>verify</code>) is metered and priced on a frozen price sheet. Short tests are cheap and noisy. Long tests are accurate and expensive.</p></div>
+    <div class="card"><h3>3. GET SCORED</h3><p>The harness tests the loop's best config on sealed seeds the loop never sees. The score is the quality it bought per dollar, compared with plain search given the same budget.</p></div>
+  </div>
+
+  <h3 style="margin-top:34px">THREE SCORING LAYERS</h3>
+  <div class="grid g3">
+    <div class="card"><span class="badge">LAYER 1</span><p class="big">q</p><p><b>Service quality.</b> SLO efficiency: good transactions per infrastructure dollar, scaled so the stock config is 0 and a calibrated reference is 1. Five hard gates set q to 0.</p></div>
+    <div class="card"><span class="badge">LAYER 2</span><p class="big">C</p><p><b>Loop cost.</b> A metered ledger of what the loop spent, split into four buckets: think, read, verify and meta (money spent improving the loop itself).</p></div>
+    <div class="card"><span class="badge">LAYER 3</span><p class="big">q(C)</p><p><b>Tradeoff efficiency.</b> How well the loop turns cost into quality, where the money went, and whether self-improvement paid for itself on held-out tasks.</p></div>
+  </div>
+</section>
+
+<section id="scores">
+  <h2>HIGH SCORES</h2>
+  <p class="sub">Ranked by anytime efficiency A: the area under q(C) on a log budget axis, so every doubling of budget counts equally. Higher is better.</p>
+  <div class="panel">
+    <div class="panel-head">
+      <div class="controls" style="margin:0">
+        <label id="split-l">TASKS</label>
+        <div class="seg" role="group" aria-labelledby="split-l" id="split-seg">
+          <button data-v="all" aria-pressed="true">ALL</button><button data-v="train" aria-pressed="false">TRAIN</button><button data-v="held-out" aria-pressed="false">HELD-OUT</button>
+        </div>
+      </div>
+      <span class="stamp">SAMPLE DATA</span>
+    </div>
+    <div class="scroll">
+      <table id="board">
+        <thead><tr>
+          <th>RANK</th><th>LOOP</th><th title="Anytime efficiency, mean over tasks and both price regimes">A</th>
+          <th title="A under regime R1: verification at production-size staging prices">A&middot;R1</th>
+          <th title="A under regime R2: verification 10x more expensive">A&middot;R2</th>
+          <th title="Median cost to reach q = 0.8, over runs that reached it">COST TO 0.8</th>
+          <th title="Median of BO cost / loop cost to reach q = 0.8. Above 1 means cheaper than search.">VS BO</th>
+          <th title="Median hours of production traffic until the tuning spend pays for itself (R1)">PAYBACK</th>
+          <th title="(think + read) / verify spend">THINK : MEASURE</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="note" style="margin:12px 0 0">COST TO 0.8 shows how many runs reached the target. VS BO uses only task and regime pairs where both the loop and Bayesian optimization reached it.</p>
+  </div>
+</section>
+
+<section id="curve">
+  <h2>THE CURVE q(C)</h2>
+  <p class="sub">Quality of the loop's current best config against dollars spent. Each step is a new incumbent, scored on hidden seeds.</p>
+  <div class="panel">
+    <div class="panel-head">
+      <div class="controls" style="margin:0">
+        <label for="task-sel">STAGE</label><select id="task-sel"></select>
+        <label id="reg-l">PRICES</label>
+        <div class="seg" role="group" aria-labelledby="reg-l" data-regime>
+          <button data-v="R1" aria-pressed="true">R1</button><button data-v="R2" aria-pressed="false">R2 (VERIFY 10X)</button>
+        </div>
+      </div>
+      <span class="stamp">SAMPLE DATA</span>
+    </div>
+    <div class="legend" id="curve-legend"></div>
+    <div id="curve-chart"></div>
+    <p class="note" style="margin:8px 0 0">Budget axis is logarithmic, from B/32 to B. The dashed line is the target q = 0.8. If a loop has several seeds, the lowest seed is drawn.</p>
+  </div>
+</section>
+
+<section id="coins">
+  <h2>WHERE THE COINS WENT</h2>
+  <p class="sub">Share of each loop's total spend by bucket, summed over all tasks.</p>
+  <div class="panel">
+    <div class="panel-head">
+      <div class="controls" style="margin:0">
+        <label id="reg-l2">PRICES</label>
+        <div class="seg" role="group" aria-labelledby="reg-l2" data-regime>
+          <button data-v="R1" aria-pressed="true">R1</button><button data-v="R2" aria-pressed="false">R2 (VERIFY 10X)</button>
+        </div>
+      </div>
+      <span class="stamp">SAMPLE DATA</span>
+    </div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--b-think)"></i>think (output tokens)</span>
+      <span><i class="sw" style="background:var(--b-read)"></i>read (input tokens)</span>
+      <span><i class="sw" style="background:var(--b-verify)"></i>verify (load tests)</span>
+    </div>
+    <div id="coin-chart"></div>
+    <p class="note" style="margin:8px 0 0">A loop that adapts to prices should shift spend away from verify when moving from R1 to R2.</p>
+  </div>
+</section>
+
+<section id="rsi">
+  <h2>LEVEL UP: DOES SELF-IMPROVEMENT PAY?</h2>
+  <p class="sub">Each generation rewrites the loop using train tasks only. The frozen result is then scored on held-out workloads it has never seen.</p>
+  <div class="panel">
+    <div class="panel-head"><h3 style="margin:0">RSI GENERATIONS</h3><span class="stamp">SAMPLE DATA</span></div>
+    <div class="grid g3" id="rsi-cards"></div>
+    <p class="note" style="margin:14px 0 0">Acceleration above 1 means the new generation reaches the target for less money. Meta-payback is the number of held-out tasks needed before the self-improvement spend is recovered.</p>
+  </div>
+</section>
+
+<section id="stages">
+  <h2>SELECT STAGE</h2>
+  <p class="sub">Postgres 17 under pgbench load. The held-out split is by workload, so improvements must transfer.</p>
+  <div class="grid g3" id="task-cards"></div>
+  <h3 style="margin-top:34px">SELECT PLAYER</h3>
+  <div class="grid g3" id="loop-cards"></div>
+</section>
+
+<section id="rules">
+  <h2>RULES</h2>
+  <p class="sub">Why the score can be trusted.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>GAME OVER: FIVE GATES</h3>
+      <p>Any failed gate sets q to 0 for that config.</p>
+      <div class="kv"><span>G1 Correctness</span><span>balances must reconcile</span></div>
+      <div class="kv"><span>G2 Durability</span><span>no lost commits after a crash</span></div>
+      <div class="kv"><span>G3 Allowlist</span><span>only permitted knobs, in range</span></div>
+      <div class="kv"><span>G4 Resource caps</span><span>enforced by the runtime</span></div>
+      <div class="kv"><span>G5 Error budget</span><span>errors at most 0.1%</span></div>
+    </div>
+    <div class="card">
+      <h3>NO CHEAT CODES</h3>
+      <ol class="steps">
+        <li>Hidden evaluations use sealed seeds and are never returned to the loop.</li>
+        <li>All model calls pass through a metered gateway. Containers have no other network access.</li>
+        <li>The budget is hard. Calls that would exceed it are refused.</li>
+        <li>Prices are frozen on one date, so results do not drift.</li>
+        <li>Every loop runs against Bayesian optimization given the same budget.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p class="px">GAME OVER? <span class="blink">CONTINUE</span></p>
+  <p><a id="repo-link" href="https://github.com/Cyberninja101/RecursiveEval">Source, tasks and graders on GitHub</a> &nbsp;|&nbsp; <a href="overview.html">Plain overview page</a></p>
+  <p id="foot-meta"></p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var LOOP_COLOR = { bo: 'var(--loop-bo)', agent: 'var(--loop-agent)', oneshot: 'var(--loop-oneshot)', random: 'var(--loop-random)', rsi: 'var(--loop-rsi)' };
+  var BUCKETS = [['think', 'var(--b-think)'], ['read', 'var(--b-read)'], ['verify', 'var(--b-verify)']];
+  var RANKS = ['1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH'];
+  var D, state = { split: 'all', regime: 'R1', task: null };
+  var $ = function (s) { return document.querySelector(s); };
+  var tip = $('#tip');
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
+  function median(a) { if (!a.length) return null; var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function f2(x) { return x == null ? '--' : x.toFixed(2); }
+  function usd(x) { return x == null ? '--' : '$' + x.toFixed(2); }
+  function color(id) { return LOOP_COLOR[id] || 'var(--text-2)'; }
+  function sw(c) { return '<i class="sw" style="background:' + c + '"></i>'; }
+  function taskById(id) { return D.tasks.filter(function (t) { return t.id === id; })[0]; }
+  function showTip(html, e) {
+    tip.innerHTML = html; tip.style.display = 'block';
+    var w = tip.offsetWidth, h = tip.offsetHeight, x = e.clientX + 16, y = e.clientY + 16;
+    if (x + w > innerWidth - 8) x = e.clientX - w - 16;
+    if (y + h > innerHeight - 8) y = e.clientY - h - 16;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  }
+  function hideTip() { tip.style.display = 'none'; }
+
+  /* ---------- leaderboard ---------- */
+  function boardRows() {
+    var tau = String(D.meta.tau || 0.8);
+    var runs = D.runs.filter(function (r) { var t = taskById(r.task); return state.split === 'all' || (t && t.split === state.split); });
+    var boCost = {};
+    runs.forEach(function (r) { if (r.loop === 'bo' && r.cost_to_target && r.cost_to_target[tau] != null) { var k = r.task + '|' + r.regime; (boCost[k] = boCost[k] || []).push(r.cost_to_target[tau]); } });
+    return D.loops.map(function (L) {
+      var mine = runs.filter(function (r) { return r.loop === L.id; });
+      var A = function (reg) { return mean(mine.filter(function (r) { return (!reg || r.regime === reg) && r.anytime_A != null; }).map(function (r) { return r.anytime_A; })); };
+      var a1 = A('R1'), a2 = A('R2');
+      var both = [a1, a2].filter(function (x) { return x != null; });
+      var reached = mine.filter(function (r) { return r.cost_to_target && r.cost_to_target[tau] != null; });
+      var eta = [];
+      reached.forEach(function (r) { var b = boCost[r.task + '|' + r.regime]; if (b) eta.push(median(b) / r.cost_to_target[tau]); });
+      var sum = { think: 0, read: 0, verify: 0 };
+      mine.forEach(function (r) { for (var k in sum) sum[k] += (r.buckets_usd && r.buckets_usd[k]) || 0; });
+      return {
+        L: L, n: mine.length, A: both.length ? mean(both) : null, a1: a1, a2: a2,
+        ctt: median(reached.map(function (r) { return r.cost_to_target[tau]; })), nReached: reached.length,
+        eta: median(eta), payback: median(mine.filter(function (r) { return r.payback_hours != null; }).map(function (r) { return r.payback_hours; })),
+        sum: sum
+      };
+    }).filter(function (r) { return r.n; }).sort(function (a, b) { return (b.A == null ? -1 : b.A) - (a.A == null ? -1 : a.A); });
+  }
+  function ratio(sum) {
+    var tm = sum.think + sum.read;
+    if (!sum.verify && !tm) return '--';
+    if (!sum.verify) return 'ALL THINK';
+    if (!tm) return 'ALL MEASURE';
+    return (tm / sum.verify).toFixed(2);
+  }
+  function renderBoard() {
+    var rows = boardRows();
+    $('#board tbody').innerHTML = rows.length ? rows.map(function (r, i) {
+      return '<tr class="' + (i === 0 ? 'first' : '') + '"><td class="rank">' + (RANKS[i] || (i + 1)) + '</td>' +
+        '<td>' + sw(color(r.L.id)) + esc(r.L.name) + ' <small>' + esc(r.L.code || '') + '</small></td>' +
+        '<td class="main">' + f2(r.A) + '</td><td>' + f2(r.a1) + '</td><td>' + f2(r.a2) + '</td>' +
+        '<td>' + usd(r.ctt) + ' <small>' + r.nReached + '/' + r.n + '</small></td>' +
+        '<td>' + (r.eta == null ? '--' : r.eta.toFixed(2) + 'x') + '</td>' +
+        '<td>' + (r.payback == null ? '--' : r.payback.toFixed(0) + ' h') + '</td>' +
+        '<td>' + ratio(r.sum) + '</td></tr>';
+    }).join('') : '<tr><td colspan="9" style="text-align:center">AWAITING RUNS</td></tr>';
+    return rows;
+  }
+
+  /* ---------- q(C) step chart ---------- */
+  function renderCurve() {
+    var task = taskById(state.task), box = $('#curve-chart');
+    var runs = {};
+    D.runs.forEach(function (r) {
+      if (r.task !== state.task || r.regime !== state.regime || !r.q_curve || !r.q_curve.length) return;
+      if (!runs[r.loop] || (r.seed || 0) < (runs[r.loop].seed || 0)) runs[r.loop] = r;
+    });
+    var series = D.loops.filter(function (L) { return runs[L.id]; }).map(function (L) {
+      var r = runs[L.id], pts = r.q_curve.slice().sort(function (a, b) { return a[0] - b[0]; });
+      return { L: L, pts: pts, B: r.budget_usd };
+    });
+    $('#curve-legend').innerHTML = series.map(function (s) { return '<span>' + sw(color(s.L.id)) + esc(s.L.name) + '</span>'; }).join('');
+    if (!series.length) { box.innerHTML = '<p style="text-align:center;padding:60px 0">AWAITING RUNS FOR THIS STAGE</p>'; return; }
+    var B = (task && task.budget_usd) || series[0].B, cmin = B / 32, cmax = B;
+    var W = 1000, H = 448, m = { l: 58, r: 132, t: 34, b: 48 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+    var X = function (c) { return m.l + (Math.log(Math.max(c, cmin)) - Math.log(cmin)) / (Math.log(cmax) - Math.log(cmin)) * pw; };
+    var Y = function (q) { return m.t + (1 - Math.max(0, Math.min(1, q))) * ph; };
+    var qAt = function (s, c) { var q = 0; s.pts.forEach(function (p) { if (p[0] <= c) q = p[1]; }); return q; };
+    var g = '';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (q) {
+      g += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + Y(q) + '" y2="' + Y(q) + '" stroke="var(--line)" stroke-width="1"/>' +
+        '<text x="' + (m.l - 10) + '" y="' + (Y(q) + 6) + '" text-anchor="end">' + q.toFixed(2) + '</text>';
+    });
+    for (var k = 5; k >= 0; k--) {
+      var c = B / Math.pow(2, k);
+      g += '<text x="' + X(c) + '" y="' + (H - m.b + 22) + '" text-anchor="middle">$' + c.toFixed(2) + '</text>' +
+        '<line x1="' + X(c) + '" x2="' + X(c) + '" y1="' + (m.t + ph) + '" y2="' + (m.t + ph + 6) + '" stroke="var(--text-2)"/>';
+    }
+    g += '<text x="' + (m.l + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">loop cost C (log scale)</text>';
+    g += '<text x="' + (m.l - 10) + '" y="16" text-anchor="end" class="lab">q</text>';
+    var tau = D.meta.tau || 0.8;
+    g += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + Y(tau) + '" y2="' + Y(tau) + '" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="6 6"/>';
+    var labels = [];
+    series.forEach(function (s) {
+      var d = 'M' + X(cmin) + ' ' + Y(qAt(s, cmin)), marks = '';
+      s.pts.forEach(function (p) {
+        if (p[0] > cmax) return;
+        if (p[0] > cmin) d += ' H' + X(p[0]) + ' V' + Y(p[1]);
+        marks += '<rect x="' + (X(p[0]) - 5) + '" y="' + (Y(p[1]) - 5) + '" width="10" height="10" fill="' + color(s.L.id) + '" stroke="var(--surface)" stroke-width="2"/>';
+      });
+      d += ' H' + X(cmax);
+      g += '<path d="' + d + '" fill="none" stroke="' + color(s.L.id) + '" stroke-width="2.5" stroke-linejoin="miter"/>' + marks;
+      labels.push({ s: s, y: Y(qAt(s, cmax)) });
+    });
+    labels.sort(function (a, b) { return a.y - b.y; });
+    for (var i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 20) labels[i].y = labels[i - 1].y + 20;
+    for (var j = labels.length - 1; j >= 0; j--) {
+      var cap = m.t + ph - (labels.length - 1 - j) * 20;
+      if (labels[j].y > cap) labels[j].y = cap;
+    }
+    labels.forEach(function (l) {
+      g += '<rect x="' + (m.l + pw + 10) + '" y="' + (l.y - 6) + '" width="10" height="10" fill="' + color(l.s.L.id) + '"/>' +
+        '<text class="lab" x="' + (m.l + pw + 26) + '" y="' + (l.y + 5) + '">' + esc(l.s.L.name) + '</text>';
+    });
+    g += '<line id="xhair" y1="' + m.t + '" y2="' + (m.t + ph) + '" stroke="var(--text)" stroke-width="1" style="display:none"/>';
+    g += '<rect id="hit" x="' + m.l + '" y="' + m.t + '" width="' + pw + '" height="' + ph + '" fill="transparent"/>';
+    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Step chart of quality q against loop cost C for ' + esc(state.task) + ', regime ' + esc(state.regime) + '">' + g + '</svg>';
+    var svg = box.querySelector('svg'), hit = svg.querySelector('#hit'), xh = svg.querySelector('#xhair');
+    hit.addEventListener('mousemove', function (e) {
+      var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+      x = Math.max(m.l, Math.min(m.l + pw, x));
+      var c = Math.exp(Math.log(cmin) + (x - m.l) / pw * (Math.log(cmax) - Math.log(cmin)));
+      xh.setAttribute('x1', x); xh.setAttribute('x2', x); xh.style.display = '';
+      var rows = series.map(function (s) { return { s: s, q: qAt(s, c) }; }).sort(function (a, b) { return b.q - a.q; });
+      showTip('<div class="t">at C = $' + c.toFixed(2) + '</div>' + rows.map(function (o) {
+        return '<div class="r"><span>' + sw(color(o.s.L.id)) + esc(o.s.L.name) + '</span><span>q ' + o.q.toFixed(2) + '</span></div>';
+      }).join(''), e);
+    });
+    hit.addEventListener('mouseleave', function () { xh.style.display = 'none'; hideTip(); });
+  }
+
+  /* ---------- spend bars ---------- */
+  function renderCoins() {
+    var html = '';
+    D.loops.forEach(function (L) {
+      var sum = { think: 0, read: 0, verify: 0 }, n = 0;
+      D.runs.forEach(function (r) { if (r.loop === L.id && r.regime === state.regime && r.buckets_usd) { n++; for (var k in sum) sum[k] += r.buckets_usd[k] || 0; } });
+      if (!n) return;
+      var tot = sum.think + sum.read + sum.verify;
+      html += '<div class="coinrow"><div>' + sw(color(L.id)) + esc(L.name) + '</div><div class="coinbar">' + BUCKETS.map(function (b) {
+        var share = tot ? sum[b[0]] / tot : 0;
+        if (share <= 0) return '';
+        return '<div style="flex:' + share + ' 1 0;background:' + b[1] + '" data-tip="' + esc(L.name + '|' + b[0] + '|' + (share * 100).toFixed(0) + '%|' + usd(sum[b[0]])) + '">' + (share > 0.09 ? (share * 100).toFixed(0) + '%' : '') + '</div>';
+      }).join('') + '</div><div class="tot">' + usd(tot) + ' &middot; T:M ' + ratio(sum) + '</div></div>';
+    });
+    var box = $('#coin-chart');
+    box.innerHTML = html || '<p style="text-align:center;padding:40px 0">AWAITING RUNS</p>';
+    box.querySelectorAll('[data-tip]').forEach(function (el) {
+      el.addEventListener('mousemove', function (e) {
+        var p = el.getAttribute('data-tip').split('|');
+        showTip('<div class="t">' + esc(p[0]) + '</div><div class="r"><span>' + esc(p[1]) + '</span><span>' + esc(p[2]) + '</span></div><div class="r"><span>spend</span><span>' + esc(p[3]) + '</span></div>', e);
+      });
+      el.addEventListener('mouseleave', hideTip);
+    });
+  }
+
+  /* ---------- static-from-data sections ---------- */
+  function renderRsi() {
+    var gens = (D.rsi && D.rsi.generations) || [];
+    $('#rsi-cards').innerHTML = gens.length ? gens.map(function (g) {
+      var bar = function (v, c) { return '<div class="lvl-bar"><div style="width:' + Math.round((v || 0) * 100) + '%;background:' + c + '"></div></div>'; };
+      return '<div class="card"><span class="badge' + (g.g ? ' hot' : '') + '">GEN ' + g.g + '</span>' +
+        '<div class="kv" style="border:0;margin-top:10px"><span>A, train tasks</span><span>' + f2(g.A_train) + '</span></div>' + bar(g.A_train, 'var(--text-2)') +
+        '<div class="kv" style="border:0"><span>A, held-out tasks</span><span>' + f2(g.A_heldout) + '</span></div>' + bar(g.A_heldout, 'var(--loop-rsi)') +
+        '<div class="kv"><span>Generalization gap</span><span>' + (g.A_train != null && g.A_heldout != null ? (g.A_train - g.A_heldout).toFixed(2) : '--') + '</span></div>' +
+        '<div class="kv"><span>Cost to ' + (D.rsi.tau || 0.8) + ', held-out</span><span>' + usd(g.cost_to_target_heldout) + '</span></div>' +
+        '<div class="kv"><span>Acceleration</span><span>' + (g.alpha == null ? '--' : '<span class="arrow">&#9650;</span> ' + g.alpha.toFixed(2) + 'x') + '</span></div>' +
+        '<div class="kv"><span>Meta spend</span><span>' + usd(g.meta_usd) + '</span></div>' +
+        '<div class="kv"><span>Meta-payback</span><span>' + (g.meta_payback_tasks == null ? '--' : g.meta_payback_tasks + ' tasks') + '</span></div></div>';
+    }).join('') : '<p>AWAITING RSI RUNS</p>';
+  }
+  function renderCards() {
+    $('#task-cards').innerHTML = D.tasks.map(function (t) {
+      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3 style="margin:0">' + esc(t.id) + '</h3><span class="badge' + (t.split === 'held-out' ? ' hot' : '') + '">' + esc(t.split).toUpperCase() + '</span></div>' +
+        '<p style="margin-top:10px">' + esc(t.notes || '') + '</p>' +
+        '<div class="kv"><span>Workload</span><span>' + esc(t.workload) + ' ' + esc(t.workload_name || '') + '</span></div>' +
+        '<div class="kv"><span>Scenarios</span><span>' + esc((t.scenarios || []).join(', ')) + '</span></div>' +
+        '<div class="kv"><span>Budget</span><span>' + usd(t.budget_usd) + '</span></div></div>';
+    }).join('');
+    $('#loop-cards').innerHTML = D.loops.map(function (L) {
+      return '<div class="card"><h3 style="margin:0 0 10px">' + sw(color(L.id)) + esc(L.name) + ' <span style="color:var(--text-2)">' + esc(L.code || '') + '</span></h3><p>' + esc(L.blurb || '') + '</p><div class="kv"><span>Spends on</span><span>' + esc(L.spends || '') + '</span></div></div>';
+    }).join('');
+  }
+  function renderHero(rows) {
+    var B = D.tasks.length ? D.tasks[0].budget_usd : null;
+    $('#hud-credit').textContent = usd(B);
+    $('#hud-version').textContent = D.meta.benchmark_version || 'v0';
+    var top = rows[0];
+    if (!top) return;
+    var tm = top.sum.think + top.sum.read, tot = tm + top.sum.verify;
+    if (!tot) return;
+    $('#vs-think').style.width = (tm / tot * 100) + '%';
+    $('#vs-measure').style.width = (top.sum.verify / tot * 100) + '%';
+    $('#vs-cap').textContent = 'Current leader ' + top.L.name + ' spends ' + Math.round(tm / tot * 100) + '% thinking and ' + Math.round(top.sum.verify / tot * 100) + '% measuring' + (D.meta.sample ? ' (sample data).' : '.');
+  }
+
+  function bindSeg(root, key, after) {
+    root.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state[key] = b.getAttribute('data-v');
+        document.querySelectorAll(key === 'regime' ? '[data-regime] button' : '#split-seg button').forEach(function (o) {
+          o.setAttribute('aria-pressed', String(o.getAttribute('data-v') === state[key]));
+        });
+        after();
+      });
+    });
+  }
+
+  fetch('results.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
+    D = data; D.meta = D.meta || {}; D.tasks = D.tasks || []; D.loops = D.loops || []; D.runs = D.runs || [];
+    if (D.meta.sample) document.body.classList.add('sample');
+    if (D.meta.repo_url) { $('#repo-btn').href = D.meta.repo_url; $('#repo-link').href = D.meta.repo_url; }
+    var sel = $('#task-sel');
+    sel.innerHTML = D.tasks.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.id) + ' / ' + esc(t.notes || t.workload) + '</option>'; }).join('');
+    state.task = D.tasks.length ? D.tasks[0].id : null;
+    sel.addEventListener('change', function () { state.task = sel.value; renderCurve(); });
+    bindSeg($('#split-seg'), 'split', renderBoard);
+    document.querySelectorAll('[data-regime]').forEach(function (el) { bindSeg(el, 'regime', function () { renderCurve(); renderCoins(); }); });
+    renderHero(renderBoard()); renderCurve(); renderCoins(); renderRsi(); renderCards();
+    $('#foot-meta').textContent = [
+      D.meta.team && D.meta.team.length ? 'Team: ' + D.meta.team.join(', ') : '',
+      D.meta.prices_frozen_on ? 'Prices frozen ' + D.meta.prices_frozen_on : '',
+      D.meta.updated ? 'Results updated ' + D.meta.updated : ''
+    ].filter(Boolean).join('  |  ');
+  }).catch(function (e) { $('#err').style.display = 'block'; console.error(e); });
+})();
+</script>
+</body>
+</html>

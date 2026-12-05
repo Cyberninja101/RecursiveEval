@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="RecursiveEval measures how efficiently AI agents and search methods tune Postgres against hidden workloads and service targets.">
+  <title>RecursiveEval | Postgres tuning benchmark</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f7ee;
+      --ink: #18281f;
+      --muted: #4d6054;
+      --line: #d1dcd0;
+      --dark: #132d23;
+      --lime: #daef9d;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    a { color: inherit; text-underline-offset: .22em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    .shell { width: min(100% - 3rem, 70rem); margin-inline: auto; }
+    header { border-bottom: 1px solid var(--line); }
+    header .shell, footer .shell {
+      min-height: 4.5rem; display: flex; align-items: center;
+      justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    .brand { font-size: 1.15rem; font-weight: 750; letter-spacing: -.04em; text-decoration: none; }
+    .header-link, footer { font-size: .92rem; color: var(--muted); }
+    .hero {
+      display: grid; grid-template-columns: 1.25fr 1fr; gap: clamp(2rem, 6vw, 5rem);
+      align-items: center; padding-block: clamp(3.5rem, 9vw, 7rem);
+    }
+    .context { color: var(--muted); font-size: .82rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+    h1 { max-width: 11ch; font-size: clamp(2.65rem, 6.6vw, 5.6rem); line-height: .98; letter-spacing: -.075em; margin: .6rem 0 1.35rem; }
+    .intro { max-width: 39ch; font-size: clamp(1.05rem, 2vw, 1.26rem); line-height: 1.55; color: var(--muted); margin: 0 0 1.75rem; }
+    .primary {
+      display: inline-flex; align-items: center; min-height: 2.75rem; padding: .55rem 1rem;
+      text-decoration: none; background: var(--dark); color: var(--paper); border-radius: .45rem;
+      font-weight: 650;
+    }
+    .primary:hover { text-decoration: underline; }
+    .primary:focus-visible { outline-color: var(--dark); }
+    .pipeline { margin: 0; background: var(--dark); color: var(--paper); border-radius: 1rem; padding: clamp(1.5rem, 4vw, 2.5rem); }
+    .pipeline h2 { color: var(--lime); font-size: 1rem; margin: 0 0 1.4rem; }
+    .pipeline ol { margin: 0; padding: 0 0 0 1.25rem; list-style: none; border-left: 1px solid #799782; }
+    .pipeline li { position: relative; margin-bottom: 1.45rem; }
+    .pipeline li:last-child { margin-bottom: 0; }
+    .pipeline li::before {
+      content: ""; position: absolute; left: -1.51rem; top: .48rem; border-radius: 50%;
+      width: .45rem; height: .45rem; background: var(--lime);
+    }
+    .pipeline strong { display: block; font-size: 1.06rem; }
+    .pipeline p { margin: .3rem 0 0; color: #cfdbd1; font-size: .92rem; line-height: 1.5; }
+    .measures { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; }
+    .measures h2 { margin: 0 0 1.5rem; font-size: 1.65rem; letter-spacing: -.04em; }
+    .measures dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 2rem; margin: 0; }
+    dt { font-weight: 700; }
+    dd { margin: .35rem 0 0; color: var(--muted); line-height: 1.55; }
+    footer { border-top: 1px solid var(--line); }
+    @media (max-width: 700px) {
+      .hero { grid-template-columns: 1fr; }
+      .measures dl { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="shell">
+      <a class="brand" href="./" aria-label="RecursiveEval homepage">RecursiveEval</a>
+      <a class="header-link" href="https://github.com/Cyberninja101/RecursiveEval">GitHub repository</a>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="context">Frontier AI Evals Hackathon · Systems track</p>
+        <h1 id="page-title">Can AI tune Postgres for less?</h1>
+        <p class="intro">RecursiveEval compares AI agents and classical search on the cost of tuning Postgres to meet service targets under hidden workloads.</p>
+        <a class="primary" href="https://github.com/Cyberninja101/RecursiveEval/blob/main/README.md">Read the benchmark spec</a>
+      </div>
+      <section class="pipeline" aria-labelledby="pipeline-title">
+        <h2 id="pipeline-title">How one run works</h2>
+        <ol>
+          <li><strong>Propose</strong><p>The optimizer chooses database settings under a fixed budget.</p></li>
+          <li><strong>Test</strong><p>Public trials return load-test results and record the cost of each experiment.</p></li>
+          <li><strong>Grade</strong><p>The harness replays a hidden workload against the submitted configuration.</p></li>
+          <li><strong>Compare</strong><p>Compare service quality and tuning spend across optimizers.</p></li>
+        </ol>
+      </section>
+    </section>
+    <section class="measures" aria-labelledby="measures-title">
+      <h2 id="measures-title">What the benchmark measures</h2>
+      <dl>
+        <div><dt>Service quality</dt><dd>Correctness, tail latency, and throughput within resource limits.</dd></div>
+        <div><dt>Tuning effort</dt><dd>Model tokens and verification time needed to reach a service target.</dd></div>
+        <div><dt>Transfer</dt><dd>Whether a revised optimizer reaches the same targets with less effort on a held-out workload.</dd></div>
+      </dl>
+    </section>
+  </main>
+  <footer>
+    <div class="shell">
+      <span>RecursiveEval</span>
+      <a href="https://github.com/Cyberninja101/RecursiveEval">View source on GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>
