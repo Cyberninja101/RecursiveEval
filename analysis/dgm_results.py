@@ -95,7 +95,8 @@ def task_eval(meta: dict, cal: dict | None, agents_dir: Path) -> list[dict]:
                      "gate_values": gate_values(d), "tier": fin.get("tier"),
                      "think": (b.get("think") or 0) + (b.get("read") or 0), "verify": b.get("verify"),
                      "llm_calls": l2.get("llm_calls"), "n_verify": len(_jsonl(d / "verify.jsonl")),
-                     "n_submits": s.get("n_submits"), "note": crash_reason(d)})
+                     "n_submits": s.get("n_submits"),
+                     "note": crash_reason(d) or ("never submitted (scored 0)" if s and not s.get("n_submits") else None)})
     return rows
 
 
