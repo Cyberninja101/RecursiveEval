@@ -30,6 +30,7 @@ ALLOWED_FIELDS = {
     "model", "messages", "max_tokens", "max_completion_tokens", "n", "stream", "temperature", "top_p", "stop",
     "seed", "response_format", "tools", "tool_choice", "parallel_tool_calls", "presence_penalty",
     "frequency_penalty", "logit_bias", "user", "reasoning_effort",
+    "reasoning",  # Vercel: {"max_tokens": N} caps reasoning (counted inside completion_tokens, so max_tokens bounds it)
 }
 
 
@@ -95,6 +96,11 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
         if not max_out:
             return oai_error(400, "set max_tokens or max_completion_tokens: the gateway needs an output cap "
                                   "to reserve the worst-case cost", "invalid_request_error")
+        rs = body.get("reasoning")
+        if rs is not None and not (isinstance(rs, dict) and set(rs) <= {"max_tokens", "effort", "enabled", "exclude"}
+                                   and int(rs.get("max_tokens") or 0) < int(max_out)):
+            return oai_error(400, "reasoning must be an object {max_tokens < max_tokens, effort, enabled, exclude}",
+                             "invalid_request_error")
         n = int(body.get("n") or 1)
         est_in = worst_case_input_tokens(body)
         hold_read = est_in * price.input / 1e6
@@ -132,7 +138,9 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
         if overrun > 0:
             common["overrun_usd"] = overrun
         run.ledger.append("read", read_usd, in_tok, "tokens", cached_tokens=cached, **common)
-        run.ledger.append("think", think_usd, out_tok, "tokens", reasoning_tokens=reasoning, **common)
+        pc = (data.get("usage") or {}).get("cost")  # provider-billed $ (Vercel), for reconciliation only
+        run.ledger.append("think", think_usd, out_tok, "tokens", reasoning_tokens=reasoning,
+                          **({"provider_cost_usd": float(pc)} if isinstance(pc, (int, float)) else {}), **common)
         return data
 
     # ---- run ----------------------------------------------------------------
@@ -162,11 +170,13 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
     @app.post("/env/verify")
     def env_verify(body: dict = Body(...), run: RunState = Depends(task_run)):
         return _env_call(run, lambda: run.env.verify(body.get("config") or {}, body.get("tier", ""),
-                                                     body.get("scenarios"), int(body.get("fidelity_s", 30))))
+                                                     body.get("scenarios"), int(body.get("fidelity_s", 30)),
+                                                     body.get("edits"), body.get("bundle_sql")))
 
     @app.post("/env/submit")
     def env_submit(body: dict = Body(...), run: RunState = Depends(task_run)):
-        return _env_call(run, lambda: run.env.submit(body.get("config") or {}, body.get("tier", "")))
+        return _env_call(run, lambda: run.env.submit(body.get("config") or {}, body.get("tier", ""),
+                                                     body.get("edits"), body.get("bundle_sql")))
 
     @app.get("/env/budget")
     def env_budget(run: RunState = Depends(task_run)):
@@ -191,8 +201,9 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
 
     @app.post("/meta/result")
     def meta_result(body: dict = Body(...), run: RunState = Depends(improver_run)):
-        run.result = {"code": body["code"], "name": body.get("name", ""), "fitness": body.get("fitness"),
-                      "chosen_by": "improver"}
+        run.result = {"code": body.get("code"), "name": body.get("name", ""), "fitness": body.get("fitness"),
+                      "chosen_by": "improver",
+                      **{k: body[k] for k in ("diagnosis", "problem_statement", "error") if k in body}}
         return {"ok": True}
 
     return app

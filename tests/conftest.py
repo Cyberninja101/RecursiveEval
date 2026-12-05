@@ -2,6 +2,7 @@ import ast
 import json
 import random
 import re
+from pathlib import Path
 
 import httpx
 import pytest
@@ -17,9 +18,23 @@ MODEL = "anthropic/claude-opus-5-5"
 FORMAT_RE = re.compile(r"Reply EXACTLY with the following JSON format\.\n(\{.*?\})\n", re.S)
 
 
-def _fill(key: str, rng: random.Random):
+HYBRID = [{"op": "set_feed_design", "strategy": "hybrid", "celebrity_threshold": 100}]
+_FANOUT = Path(__file__).resolve().parents[1] / "envs" / "postgres" / "tasks" / "fanout" / "bundles"
+NAIVE_SQL = (_FANOUT / "naive.sql").read_text()
+REFERENCE_SQL = (_FANOUT / "reference.sql").read_text()
+
+
+def _fill(key: str, rng: random.Random, text: str = ""):
+    prefer = "PREFER_HYBRID" in text  # marker a scripted self-rewrite puts into the tuner's instruction
     if key == "tier":
-        return rng.choice(["M", "L"])
+        return "S" if prefer else rng.choice(["M", "L"])
+    if key == "bundle_sql":
+        return REFERENCE_SQL if prefer else NAIVE_SQL
+    if key == "edits":
+        if prefer:
+            return HYBRID
+        return [{"op": "set_feed_design", "strategy": rng.choice(["pull", "push", "hybrid"]),
+                 "celebrity_threshold": rng.choice([20, 100, 400])}]
     if key == "config":
         return {"shared_buffers": rng.choice(["256MB", "512MB", "768MB"]), "max_wal_size": "4GB",
                 "wal_compression": "lz4"}
@@ -36,19 +51,26 @@ class FakeLLM:
         self.usage = usage
         self.calls = 0
         self.meta_codes = list(meta_codes or [])  # successive meta-agent answers' code; then the default
+        self.requests: list[dict] = []  # every request body, to check what loops put into prompts
+
+    def scripted(self, body: dict, msgs: list[dict], system: str) -> str | None:
+        """Subclass hook: return reply text for prompts this fake should answer specially."""
+        return None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls += 1
         body = json.loads(request.content)
+        self.requests.append(body)
         msgs = body["messages"]
         system = next((m["content"] for m in msgs if m["role"] == "system"), "")
         m = FORMAT_RE.search(system)
-        if m:
-            content = {k: _fill(k, self.rng) for k in ast.literal_eval(m.group(1))}
-        else:  # meta agent
+        text = self.scripted(body, msgs, system)
+        if text is None and m:
+            text = json.dumps({k: _fill(k, self.rng, json.dumps(msgs)) for k in ast.literal_eval(m.group(1))})
+        elif text is None:  # meta agent
             code = self.meta_codes.pop(0) if self.meta_codes else DESIGNS["propose_verify_refine"]["code"]
-            content = {"reflection": "fine", "thought": "variant", "name": f"Variant {self.calls}", "code": code}
-        text = json.dumps(content)
+            text = json.dumps({"reflection": "fine", "thought": "variant", "name": f"Variant {self.calls}",
+                               "code": code})
         prompt_tokens = len(json.dumps(msgs)) // 4
         data = {"id": f"chatcmpl-{self.calls}", "object": "chat.completion", "model": body["model"],
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": text},

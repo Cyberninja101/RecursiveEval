@@ -10,6 +10,10 @@ llm:
   claude-opus-5-5:   {input: 4.00, cached_input: 0.20, output: 20.00}
   claude-sonnet-5-5: {input: 2.00, cached_input: 0.10, output: 10.00}
   claude-fable-5-2:  {input: 8.00, cached_input: 0.20, output: 40.00}
+  # Vercel AI Gateway free-tier models. Source: ai-gateway.vercel.sh/v1/models `pricing`, fetched 2026-12-05.
+  # No cached-input price published: billed at the input price (never under-meters).
+  qwen4-35b-a3b:     {input: 0.06, cached_input: 0.06, output: 0.36}
+  mimo-v2-6-flash:   {input: 0.14, cached_input: 0.14, output: 0.28}
   # Add other providers' models (OpenAI, etc.) here with sourced prices before using them.
 
 machine:

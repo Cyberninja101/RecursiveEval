@@ -48,6 +48,9 @@ def spend(ledger: list[dict]) -> dict:
         "think_to_measure_ratio": (by_kind.get("think", 0.0) + by_kind.get("read", 0.0)) / v if v else None,
         "llm_calls": n_calls, "llm_calls_usage_missing": n_usage_missing, "tokens": dict(tok),
         "llm_usd_by_purpose": dict(by_purpose),
+        # reconciliation: provider-billed $ for the calls that reported it vs our metered $ for the same calls
+        "provider_billed_llm_usd": sum(r.get("provider_cost_usd", 0.0) for r in ledger if r["kind"] == "think"),
+        "n_calls_with_provider_cost": sum("provider_cost_usd" in r for r in ledger if r["kind"] == "think"),
     }
 
 
@@ -124,8 +127,8 @@ def final_incumbent(incumbents: list[dict]) -> dict | None:
     if not rows:
         return None
     r = max(rows, key=lambda r: (r["cost_at_submit"], r["t_wall"]))
-    return {k: r.get(k) for k in ("incumbent_id", "tier", "config", "q", "q_s", "E", "E_mean",
-                                   "gate_failures", "cost_at_submit")}
+    return {k: r.get(k) for k in ("incumbent_id", "tier", "config", "edits", "q", "q_s", "E", "E_mean",
+                                   "score", "infra_error", "gate_failures", "cost_at_submit")}
 
 
 def summarize(run_dir: Path, task: dict, budget_limit: float, meta: dict | None = None) -> dict:

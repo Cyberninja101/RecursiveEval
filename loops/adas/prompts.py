@@ -44,18 +44,22 @@ class LLMAgentBase:
 
 # env: the environment API. Every call except task()/budget() may cost money.
 env.task() -> dict                      # task card: workload, scenarios, SLOs, tiers, knob allowlist with ranges, prices, budget
-env.verify(config: dict, tier: str, scenarios: list | None = None, fidelity_s: int = 30) -> dict
-    # Load test on dev seeds. fidelity_s in {10, 30, 120}. Returns
+env.verify(config: dict, tier: str, scenarios: list | None = None, fidelity_s: int = 30, bundle_sql: str | None = None) -> dict
+    # Load test on dev seeds. fidelity_s from the task card's verify_fidelities_s. Design tasks (task card
+    # "candidate": {"kind": "sql_bundle", ...}) also take bundle_sql: the SQL implementing the card's interface
+    # (omitted = the card's default_bundle_sql; read the card's task_doc for the rules). Returns
     # {"ok", "results": {scenario: {"E_dev", "good_tps", "p50_ms", "p95_ms", "p99_ms", "slo_compliance", "slo_met",
     #   "error_rate", "n_late", "n_skipped", "n_failed", ...}}, "machine_seconds", "usd_charged", "budget": {...}}
+    # Some environments also return "score" (the number to maximize; 0 if a correctness/resource gate failed),
+    # "passed", "status", "gates_failed", "slos_failed", "summary" (one line per scenario) and "output" (run trace).
     # Raises GateViolation (free, nothing ran) for unknown knobs, out-of-range values, fixed durability knobs, bad tier.
-env.submit(config: dict, tier: str) -> dict   # declare the incumbent; it is evaluated on hidden seeds (result NOT returned)
+env.submit(config: dict, tier: str, bundle_sql: str | None = None) -> dict   # declare the incumbent; evaluated on hidden seeds (result NOT returned)
 env.budget() -> dict                          # {"limit_usd", "spent_usd", "remaining_usd", "spent_by_kind_usd"}
 
 # helpers
 to_dict(x) -> dict      # Info / JSON string -> dict
 to_list(x) -> list      # Info / JSON string -> list
-score(verify_result) -> float   # mean E_dev over verified scenarios
+score(verify_result) -> float   # the number to maximize (result["score"] if present, else mean E_dev)
 slo_ok(verify_result) -> bool
 brief(verify_result) -> dict    # compact result for prompts
 # exceptions: BudgetExhausted, GateViolation

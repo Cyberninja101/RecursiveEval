@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from typing import TYPE_CHECKING
 
 from envs.postgres import family
+from harness import REPO_ROOT, trial
 from harness.ledger import JsonlLog, new_id
 
 if TYPE_CHECKING:
@@ -40,7 +41,20 @@ class EnvService:
             self._n_verify += 1
             return 1_000_003 * (self.run.seed + 1) + self._n_verify
 
-    def verify(self, config: dict, tier: str, scenarios: list[str] | None, fidelity_s: int) -> dict:
+    def _bundle_file(self, text: str | None) -> tuple[str | None, str | None]:
+        """Write the candidate bundle on the trusted side; the runner reads it from here."""
+        if text is None:
+            return None, None
+        sha = family.bundle_sha(text)
+        d = self.run.dir / "bundles"
+        d.mkdir(exist_ok=True)
+        path = d / f"{sha}.sql"
+        if not path.exists():
+            path.write_text(text)
+        return str(path.resolve()), sha
+
+    def verify(self, config: dict, tier: str, scenarios: list[str] | None, fidelity_s: int,
+               edits: list | None = None, bundle_sql: str | None = None) -> dict:
         task = self.task
         bad = []
         if fidelity_s not in task["verify_fidelities_s"]:
@@ -48,10 +62,14 @@ class EnvService:
         scenarios = list(scenarios or task["scenarios"])
         bad += [f"scenario {s} not in task {task['scenarios']}" for s in scenarios if s not in task["scenarios"]]
         norm, gate_bad = family.check_gates(config, tier, task)
+        bad += trial.check_edits(edits)
+        bundle, bundle_bad = family.check_bundle(task, bundle_sql)
+        bad += bundle_bad
         if bad or gate_bad:
             raise GateError(bad + gate_bad)  # free: nothing ran
+        bundle_path, bsha = self._bundle_file(bundle)
         spec = family.bench_spec(task, norm, tier, scenarios, fidelity_s, self._dev_seed(),
-                                 task["warmup_s"], check_invariants=False)
+                                 task["warmup_s"], check_invariants=False, edits=edits, bundle_path=bundle_path)
         tier_spec = family.TIER_SPECS[tier]
         hold = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, spec["timeout_s"])
         res = self.run.budget.reserve(hold)  # BudgetExhausted -> 402
@@ -65,27 +83,46 @@ class EnvService:
         machine_s = min(float(out.get("machine_seconds", spec["timeout_s"])), spec["timeout_s"])
         usd = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, machine_s)
         res.settle(usd)
-        results = {sid: {**st, "E_dev": family.efficiency(st, tier, self.prices)}
+        results = {sid: {**st, "E_dev": family.efficiency(st, tier, self.prices),
+                         "score": family.norm_score(st, tier, task, self.prices)}
                    for sid, st in out.get("scenarios", {}).items()}
-        chash = family.config_hash(norm, tier)
+        chash = family.config_hash(norm, tier, edits, bsha)
         self.run.ledger.append("verify", usd, machine_s, "machine_s", tier=tier, fidelity_s=fidelity_s,
                                scenarios=scenarios, config_hash=chash, verify_id=verify_id)
+        resp = {"verify_id": verify_id, "config_hash": chash, "tier": tier, "fidelity_s": fidelity_s,
+                **({"bundle_sha": bsha} if bsha else {}),
+                "scenarios_run": scenarios, "ok": out.get("ok", False), "results": results,
+                "errors": [e[-500:] for e in out.get("errors", [])[:5]], "machine_seconds": machine_s,
+                "usd_charged": usd, "budget": self.run.budget.snapshot()}
+        if "trials" in out:
+            resp.update(trial.loop_view_fields(out, scenarios))
+        elif out.get("schema") == "allocbench.verify_run/1":
+            resp.update(trial.run_view_fields(out, scenarios, {s: r["score"] for s, r in results.items()}))
+            resp["errors"] = [e[-500:] for e in out.get("errors", [])[:5]]
         self.verify_log.append({
             "verify_id": verify_id, "t_wall": t0, "wall_s": time.time() - t0, "config": config,
             "config_norm": norm, "config_hash": chash, "tier": tier, "scenarios": scenarios,
             "fidelity_s": fidelity_s, "ok": out.get("ok", False), "results": results,
             "errors": out.get("errors", [])[:5], "machine_seconds": machine_s, "usd": usd,
-            "spent_after": self.run.budget.spent,
+            "spent_after": self.run.budget.spent, "edits": edits, "bundle_sha": bsha,
+            "default_bundle": bundle_sql is None and bsha is not None,
+            "view": {k: resp.get(k) for k in ("status", "score", "passed", "gates_failed", "slos_failed", "summary")},
+            **({"trials": out["trials"]} if "trials" in out else {}),  # harness-only: full trial results
+            **({"run": {k: v for k, v in out.items() if k != "scenarios"}}
+               if out.get("schema") == "allocbench.verify_run/1" else {}),
         })
-        return {"verify_id": verify_id, "ok": out.get("ok", False), "results": results,
-                "errors": [e[-500:] for e in out.get("errors", [])[:5]], "machine_seconds": machine_s,
-                "usd_charged": usd, "budget": self.run.budget.snapshot()}
+        return resp
 
-    def submit(self, config: dict, tier: str) -> dict:
+    def submit(self, config: dict, tier: str, edits: list | None = None, bundle_sql: str | None = None) -> dict:
         norm, bad = family.check_gates(config, tier, self.task)
+        bad += trial.check_edits(edits)
+        bundle, bundle_bad = family.check_bundle(self.task, bundle_sql)
+        bad += bundle_bad
+        bundle_path, bsha = self._bundle_file(bundle) if not bundle_bad else (None, None)
         rec = {"incumbent_id": new_id("inc"), "t_wall": time.time(), "run_id": self.run.run_id,
                "cost_at_submit": self.run.budget.spent, "config": config, "config_norm": norm, "tier": tier,
-               "config_hash": family.config_hash(norm, tier), "gate_violations": bad}
+               "edits": edits, "bundle_path": bundle_path, "bundle_sha": bsha,
+               "config_hash": family.config_hash(norm, tier, edits, bsha), "gate_violations": bad}
         self.run.submits.append(rec)
         self.hidden.enqueue(self.run, rec)
         # Hidden results are never returned to the loop.
@@ -101,7 +138,10 @@ class HiddenEvaluator:
         self.pending: dict[str, list] = defaultdict(list)
         self._lock = threading.Lock()
 
-    def evaluate_config(self, task: dict, config_norm: dict, tier: str) -> dict:
+    def evaluate_config(self, task: dict, config_norm: dict, tier: str, edits: list | None = None,
+                        bundle_path: str | None = None) -> dict:
+        if bundle_path is None and family.is_design(task):  # e.g. default_E: the card's default bundle
+            bundle_path = str((REPO_ROOT / task["candidate"]["default_bundle"]).resolve())
         he = task["hidden_eval"]
         per_s, machine_s = {}, 0.0
         for sid in task["scenarios"]:
@@ -109,28 +149,42 @@ class HiddenEvaluator:
             for r in range(he["repeats"]):
                 spec = family.bench_spec(task, config_norm, tier, [sid], he["duration_s"],
                                          family.hidden_seed(task, sid, r, self.salt), task["warmup_s"],
-                                         check_invariants=True)
+                                         check_invariants=True, edits=edits, bundle_path=bundle_path)
                 out = self.bench.run(spec)
                 machine_s += float(out.get("machine_seconds", 0))
                 st = out.get("scenarios", {}).get(sid)
+                infra = out.get("status") == "infra_error"  # runner fault: not the candidate's score
                 if st is None:
-                    reps.append({"E": 0.0, "stats": None, "invariant_ok": False, "errors": out.get("errors")})
+                    reps.append({"E": 0.0, "score": 0.0, "stats": None, "invariant_ok": False,
+                                 "errors": out.get("errors"), "status": out.get("status"), "infra": infra})
                 else:
                     reps.append({"E": family.efficiency(st, tier, self.prices), "stats": st,
-                                 "invariant_ok": bool((out.get("invariant") or {}).get("ok"))})
+                                 "resources": trial.resource_view(out), "diagnostics": trial.diagnostics_view(out),
+                                 "design": trial.design_view(out),
+                                 "score": family.norm_score(st, tier, task, self.prices),
+                                 "invariant_ok": bool((out.get("invariant") or {}).get("ok")), "infra": infra})
             Es = [x["E"] for x in reps]
             med = sorted(reps, key=lambda x: x["E"])[len(reps) // 2]  # median repeat (README aggregate: median)
             per_s[sid] = {"E": statistics.median(Es), "E_repeats": Es, "stats": med["stats"],
-                          "invariant_ok": all(x["invariant_ok"] for x in reps)}
+                          "resources": med.get("resources"), "diagnostics": med.get("diagnostics"),
+                          "design": med.get("design"), "errors": med.get("errors"),
+                          "status": med.get("status"),
+                          "score": statistics.median(x["score"] for x in reps),
+                          "invariant_ok": all(x["invariant_ok"] for x in reps),
+                          "infra_error": any(x["infra"] for x in reps)}
         return {"scenarios": per_s, "machine_seconds": machine_s}
 
     def score(self, task: dict, ev: dict) -> dict:
         """Gates G1/G5 + q from frozen references (None while the task is uncalibrated)."""
         failures = []
         for sid, s in ev["scenarios"].items():
+            if s["stats"] is None:  # nothing measured: say why (e.g. the bundle failed to load), not G1/G5
+                err = (s.get("errors") or ["no measurement"])[0]
+                failures.append(f"{s.get('status') or 'failed'} in {sid}: {err[:160]}")
+                continue
             if not s["invariant_ok"]:
                 failures.append(f"G1: correctness invariant failed in {sid}")
-            if s["stats"] is None or s["stats"]["error_rate"] > 0.001:
+            if s["stats"]["error_rate"] > 0.001:
                 failures.append(f"G5: error rate above 0.1% in {sid}")
         ref = task.get("reference") or {}
         q_s = {}
@@ -140,7 +194,10 @@ class HiddenEvaluator:
         q = None if any(v is None for v in q_s.values()) else sum(q_s.values()) / len(q_s)
         if failures:
             q = 0.0
-        return {"q_s": q_s, "q": q, "gate_failures": failures,
+        infra = any(s.get("infra_error") for s in ev["scenarios"].values())
+        scores = [s.get("score", 0.0) for s in ev["scenarios"].values()]
+        score = None if infra else (0.0 if failures else sum(scores) / len(scores))
+        return {"q_s": q_s, "q": q, "gate_failures": failures, "score": score, "infra_error": infra,
                 "E": {sid: s["E"] for sid, s in ev["scenarios"].items()},
                 "E_mean": sum(s["E"] for s in ev["scenarios"].values()) / len(ev["scenarios"])}
 
@@ -159,7 +216,8 @@ class HiddenEvaluator:
                 row = {"q": 0.0, "q_s": {}, "E": {}, "E_mean": 0.0, "gate_failures": rec["gate_violations"],
                        "hidden_machine_seconds": 0.0}
             else:
-                ev = self.evaluate_config(run.task, rec["config_norm"], rec["tier"])
+                ev = self.evaluate_config(run.task, rec["config_norm"], rec["tier"], rec.get("edits"),
+                                          rec.get("bundle_path"))
                 row = {**self.score(run.task, ev), "hidden_machine_seconds": ev["machine_seconds"],
                        "scenarios": ev["scenarios"]}
             run.incumbents_log.append({**rec, "hidden": "done", **row})

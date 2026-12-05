@@ -13,7 +13,7 @@ from harness.client import BudgetExhausted, Env, GateViolation, Harness
 from loops.adas import agent_base, helpers
 from loops.adas.agent_base import AgentSystem, Info, LLMAgentBase
 
-DEFAULT_MODEL = "anthropic/claude-opus-5-5"
+DEFAULT_MODEL = "anthropic/claude-opus-5.5"
 
 
 def forward_globals() -> dict:
@@ -48,7 +48,8 @@ def main() -> int:
     info = h.info()
     args = info.get("args") or {}
     agent_base.configure(h, model=args.get("model", DEFAULT_MODEL), max_tokens=args.get("max_tokens", 4096),
-                         send_temperature=args.get("send_temperature", False), json_mode=args.get("json_mode", False))
+                         send_temperature=args.get("send_temperature", False), json_mode=args.get("json_mode", False),
+                         extra_body=args.get("extra_body"))
     env = Env(h)
     view = env.task()
     setattr(AgentSystem, "forward", load_forward(info["loop_code"]))

@@ -18,15 +18,18 @@ Info = namedtuple('Info', ['name', 'author', 'content', 'iteration_idx'])
 FORMAT_INST = lambda request_keys: f"""Reply EXACTLY with the following JSON format.\n{str(request_keys)}\nDO NOT MISS ANY REQUEST FIELDS and ensure that your response is a well-formed JSON object!\n"""  # noqa: E731
 ROLE_DESC = lambda role: f"You are a {role}."  # noqa: E731
 
-SETTINGS = {"model": None, "max_tokens": 4096, "send_temperature": False, "json_mode": False}
+SETTINGS = {"model": None, "max_tokens": 4096, "send_temperature": False, "json_mode": False, "extra_body": {}}
 _client = None
 
 
 def configure(harness: Harness, model: str, max_tokens: int = 4096, send_temperature: bool = False,
-              json_mode: bool = False) -> None:
+              json_mode: bool = False, extra_body: dict | None = None) -> None:
+    """extra_body: provider fields sent on every call, e.g. {"reasoning": {"max_tokens": 3000}} for reasoning models
+    that otherwise spend the whole output cap thinking."""
     global _client
     _client = harness.openai()
-    SETTINGS.update(model=model, max_tokens=max_tokens, send_temperature=send_temperature, json_mode=json_mode)
+    SETTINGS.update(model=model, max_tokens=max_tokens, send_temperature=send_temperature, json_mode=json_mode,
+                    extra_body=dict(extra_body or {}))
 
 
 def random_id(length=4):
@@ -56,7 +59,8 @@ def _create(messages: list[dict], temperature: float | None, purpose: str):
     if SETTINGS["json_mode"]:
         kw["response_format"] = {"type": "json_object"}
     try:
-        return _client.chat.completions.create(**kw, extra_headers={"X-Purpose": purpose})
+        return _client.chat.completions.create(**kw, extra_headers={"X-Purpose": purpose},
+                                               extra_body=SETTINGS["extra_body"] or None)
     except openai.APIStatusError as e:
         if e.status_code == 402:
             raise BudgetExhausted(str(e)) from None

@@ -22,7 +22,23 @@ from harness.prices import DEFAULT_SHEET, PriceSheet
 from harness.server import GatewayServer
 
 
+# --smoke: cheap end-to-end check, not a benchmark result (hidden eval far shorter than README's protocol).
+SMOKE_OVERRIDES = {"hidden_eval": {"duration_s": 30, "repeats": 1, "max_per_run": 3}}
+
+
+def load_env_file(path: Path = REPO_ROOT / ".env.local") -> None:
+    """KEY=VALUE lines (gitignored). Existing env vars win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip().removeprefix("export "), v.strip().strip('"').strip("'"))
+
+
 def build(args) -> tuple[Orchestrator, GatewayServer]:
+    load_env_file()
     prices = PriceSheet.load(args.prices, args.regime)
     bench = get_bench_backend(args.bench)
     launcher = get_launcher(args.launcher, **({"allow_unsafe": args.unsafe_local_loop} if args.launcher == "local" else {}))
@@ -32,6 +48,8 @@ def build(args) -> tuple[Orchestrator, GatewayServer]:
         salt = "dev-salt"
     orch = Orchestrator(Path(args.runs), prices, bench, launcher, hidden_salt=salt,
                         run_timeout_s=args.run_timeout_s)
+    if args.smoke:
+        orch.task_overrides = SMOKE_OVERRIDES
     base, key = os.environ.get("ALLOCBENCH_UPSTREAM_BASE_URL"), os.environ.get("ALLOCBENCH_UPSTREAM_API_KEY")
     if not base or not key:
         sys.exit("set ALLOCBENCH_UPSTREAM_BASE_URL and ALLOCBENCH_UPSTREAM_API_KEY")
@@ -42,6 +60,13 @@ def build(args) -> tuple[Orchestrator, GatewayServer]:
     return orch, server
 
 
+def family_task(args) -> dict:
+    o = Orchestrator(Path(args.runs), None, None, None, hidden_salt="")
+    if args.smoke:
+        o.task_overrides = SMOKE_OVERRIDES
+    return o.load_task(args.task)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="allocbench")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -50,16 +75,19 @@ def main(argv=None) -> None:
         p.add_argument("--regime", default="R1")
         p.add_argument("--prices", default=str(DEFAULT_SHEET))
         p.add_argument("--runs", default=str(REPO_ROOT / "runs"))
-        p.add_argument("--bench", choices=["fake", "docker", "modal"], default="fake")
-        p.add_argument("--launcher", choices=["local", "modal"], default="local")
+        p.add_argument("--bench", choices=["fake", "fake-integrator", "fake-fanout", "local-docker", "docker", "modal"],
+                       default="fake")
+        p.add_argument("--launcher", choices=["local", "docker", "modal"], default="local")
         p.add_argument("--unsafe-local-loop", action="store_true",
                        help="allow the local launcher (no isolation: LLM-written code runs on this machine)")
-        p.add_argument("--model", default="anthropic/claude-opus-5-5")
+        p.add_argument("--model", default="anthropic/claude-opus-5.5")
         p.add_argument("--host", default="127.0.0.1")
         p.add_argument("--port", type=int, default=0)
         p.add_argument("--public-url", default=None, help="gateway URL reachable from loop sandboxes")
         p.add_argument("--run-timeout-s", type=float, default=4 * 3600)
         p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--smoke", action="store_true",
+                       help="shorten hidden evals (30 s x 1 repeat, max 3 per run): pipeline check, not a result")
 
     p = sub.add_parser("run-task", help="run one tuning loop on one task")
     common(p)
@@ -76,8 +104,48 @@ def main(argv=None) -> None:
     p.add_argument("--n-candidates", type=int, default=5)
     p.add_argument("--meta-model", default=None)
     p.add_argument("--no-initial-eval", action="store_true")
+    p.add_argument("--child-budget", type=float, default=None, help="per-train-task budget for candidate runs")
+    p.add_argument("--seed-designs", default=None, help="comma-separated seed designs for the initial archive")
+
+    p = sub.add_parser("dgm", help="DGM self-improvement: archive of self-modifying agents (tuner + improver)")
+    common(p)
+    p.add_argument("--train", default="PGD-FANOUT-01")
+    p.add_argument("--meta-budget", type=float, required=True)
+    p.add_argument("--generations", type=int, default=2)
+    p.add_argument("--selfimprove-size", type=int, default=2)
+    p.add_argument("--selfimprove-workers", type=int, default=1)
+    p.add_argument("--method", default="score_child_prop", choices=["random", "score_prop", "score_child_prop", "best"])
+    p.add_argument("--update", default="keep_all", choices=["keep_all", "keep_better"])
+    p.add_argument("--child-budget", type=float, default=None, help="per-train-task budget of each agent evaluation")
+    p.add_argument("--step-budget", type=float, default=0.5, help="LLM budget of one diagnose + self-modify step")
+    p.add_argument("--max-tokens", type=int, default=8192)
+    p.add_argument("--reasoning-max-tokens", type=int, default=None,
+                   help="cap reasoning tokens per call (Vercel `reasoning.max_tokens`); needed for qwen4 / mimo")
+
+    p = sub.add_parser("calibrate", help="measure E_default / E_ref on the hidden protocol (for q)")
+    common(p)
+    p.add_argument("--task", required=True)
+    p.add_argument("--repeats", type=int, default=None)
+
+    p = sub.add_parser("report", help="compute layer 1-3 + RSI measurements from a run directory")
+    p.add_argument("path")
+    p.add_argument("--prices", default=str(DEFAULT_SHEET))
+    p.add_argument("--regime", default="R1")
 
     args = ap.parse_args(argv)
+    if args.cmd == "report":
+        from harness.report import render, report
+        print(render(report(Path(args.path), PriceSheet.load(args.prices, args.regime))))
+        return
+    if args.cmd == "calibrate":
+        from harness.calibrate import calibrate
+        load_env_file()
+        task = family_task(args)
+        out = calibrate(get_bench_backend(args.bench), PriceSheet.load(args.prices, args.regime), task,
+                        os.environ.get("ALLOCBENCH_HIDDEN_SALT", "dev-salt"), Path(args.runs), args.repeats)
+        print(json.dumps({k: out[k] for k in ("task_id", "E_default", "E_ref", "ref_tier", "protocol", "wall_s")},
+                         indent=2, default=str))
+        return
     orch, server = build(args)
     try:
         if args.cmd == "run-task":
@@ -85,10 +153,22 @@ def main(argv=None) -> None:
             code = Path(args.design).read_text() if args.design.endswith(".py") else DESIGNS[args.design]["code"]
             out = orch.run_task(args.loop, code, args.task, seed=args.seed, budget_usd=args.budget,
                                 args={"model": args.model})
+        elif args.cmd == "dgm":
+            from harness.dgm import DGM, DGMConfig
+            cfg = DGMConfig(train_tasks=args.train.split(","), meta_budget_usd=args.meta_budget,
+                            generations=args.generations, selfimprove_size=args.selfimprove_size,
+                            selfimprove_workers=args.selfimprove_workers, method=args.method, update=args.update,
+                            child_budget_usd=args.child_budget, step_budget_usd=args.step_budget, seed=args.seed,
+                            model=args.model, child_args={"max_tokens": args.max_tokens, **(
+                                {"extra_body": {"reasoning": {"max_tokens": args.reasoning_max_tokens}}}
+                                if args.reasoning_max_tokens else {})})
+            out = DGM(orch, cfg).run()
         else:
             out = orch.run_improver(args.loop, args.train.split(","), args.meta_budget, seed=args.seed, args={
                 "model": args.model, "meta_model": args.meta_model, "n_candidates": args.n_candidates,
-                "evaluate_initial": not args.no_initial_eval, "child_args": {"model": args.model}})
+                "evaluate_initial": not args.no_initial_eval, "child_args": {"model": args.model},
+                "child_budget_usd": args.child_budget,
+                "seed_designs": args.seed_designs.split(",") if args.seed_designs else None})
         print(json.dumps(out, indent=2, default=str))
     finally:
         server.stop()

@@ -17,7 +17,7 @@ from loops.adas.prompts import get_prompt, get_reflexion_prompt
 from loops.adas.tuner_archive import get_init_archive
 from loops.adas.validate import validate_forward_code
 
-DEFAULT_MODEL = "anthropic/claude-opus-5-5"
+DEFAULT_MODEL = "anthropic/claude-opus-5.5"
 
 
 def fitness_str(r: dict) -> str:
@@ -110,7 +110,8 @@ def main() -> int:
     args = h.info().get("args") or {}
     agent_base.configure(h, model=args.get("meta_model") or args.get("model", DEFAULT_MODEL),
                          max_tokens=args.get("meta_max_tokens", 8192),
-                         send_temperature=args.get("send_temperature", False), json_mode=args.get("json_mode", False))
+                         send_temperature=args.get("send_temperature", False), json_mode=args.get("json_mode", False),
+                         extra_body=args.get("extra_body"))
     meta = Meta(h)
     archive = get_init_archive(args.get("seed_designs"))
     status = "finished"

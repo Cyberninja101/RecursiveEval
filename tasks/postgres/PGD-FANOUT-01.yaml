@@ -1,0 +1,67 @@
+id: PGD-FANOUT-01
+family: postgres_design
+workload: fanout
+scenarios: [S1]
+split: train
+notes: >-
+  Fan-out: copy posts into followers' feeds at write time, assemble feeds at read time, or a
+  hybrid. The best design depends on the follower distribution and the read/write mix, which
+  are hidden in sealed runs. Agent-facing spec: envs/postgres/tasks/fanout/TASK.md
+# calibrated: false => every number below is a DEV PLACEHOLDER until SLO calibration (README).
+calibrated: false
+
+# What a loop submits. Knob tasks submit {config, tier}; design tasks add a SQL bundle.
+candidate:
+  kind: sql_bundle            # {bundle_sql, config, tier}
+  max_bundle_bytes: 120000
+  interface:
+    - "sut.post(post_id bigint, author integer) RETURNS void"
+    - "sut.get_feed(user_id integer, n integer) RETURNS SETOF bigint   -- newest first"
+    - "sut.tick() RETURNS void   -- called by the harness at params.tick_rate per second"
+  task_doc: envs/postgres/tasks/fanout/TASK.md
+  default_bundle: envs/postgres/tasks/fanout/bundles/naive.sql       # sets E_default
+  reference_bundle: envs/postgres/tasks/fanout/bundles/reference.sql  # sets E_ref
+
+scale: 1                      # unused by fanout; the data size comes from params
+clients: 16
+jobs: 2
+tiers: [S, M, L]
+default_tier: M
+
+# Public workload parameters (dev runs). Defaults for anything omitted: verify.py DEFAULT_PARAMS.
+params:
+  n_users: 10000
+  follow_min: 10
+  follow_shape: 1.5
+  follow_max: 2000
+  followee_alpha: 2.5
+  n_celebs: 20
+  celeb_post_permille: 100
+  history_per_user: 10
+  read_fraction: 0.85
+  feed_n: 20
+  tick_rate: 10
+  probe_rate: 4
+
+# Sealed runs draw each value uniformly from its range, per hidden seed.
+# RUNNER-ONLY: public_task_view must strip this key before a loop sees the card.
+hidden_params:
+  read_fraction: [0.6, 0.95]
+  followee_alpha: [1.8, 3.0]
+  follow_shape: [1.2, 2.0]
+  celeb_post_permille: [20, 300]
+
+thresholds:
+  G1_fresh_fraction: 0.98     # share of probed feeds holding every qualifying post older than freshness_s
+  G5_error_rate: 0.001
+
+slo:
+  S1: {rate_tps: 600, latency_cap_ms: 25, percentile: 99, freshness_s: 2}
+
+budget_usd: 5.0
+verify_fidelities_s: [10, 30, 120]
+warmup_s: 5
+settle_s: 5
+hidden_eval: {duration_s: 180, repeats: 3, aggregate: median, max_per_run: 20}
+reference: {E_default: {S1: null}, E_ref: {S1: null}}
+noise_band_q: 0.05

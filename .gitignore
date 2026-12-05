@@ -5,3 +5,5 @@ __pycache__/
 runs/
 results/
 *.egg-info/
+.env*
+scratch/

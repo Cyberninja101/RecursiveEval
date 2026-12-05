@@ -23,3 +23,19 @@ def default_fitness(summaries: list[dict], default_E) -> dict:
         vals.append((e_fin / e_def) if (e_fin is not None and e_def) else 0.0)
     return {"fitness": sum(vals) / len(vals) if vals else None,
             "basis": "final_E_over_default_E (uncalibrated fallback)", "per_task": vals}
+
+
+def score_fitness(summaries: list[dict], default_E=None) -> dict:
+    """Mean over train tasks of the final incumbent's hidden 0..1 score (family.norm_score; 0 if a gate failed
+    or nothing was submitted). Tasks whose hidden eval hit an infra error are excluded, not scored 0."""
+    vals, infra = [], []
+    for s in summaries:
+        fin = s.get("final") or {}
+        if fin.get("infra_error"):
+            infra.append(s["task_id"])
+            vals.append(None)
+        else:
+            vals.append(fin.get("score") or 0.0)
+    ok = [v for v in vals if v is not None]
+    return {"fitness": sum(ok) / len(ok) if ok else None, "basis": "final_hidden_score", "per_task": vals,
+            "infra_error_tasks": infra}

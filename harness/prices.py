@@ -40,7 +40,7 @@ class PriceSheet:
 
     # ---- LLM -------------------------------------------------------------
     def llm_price(self, model: str) -> LLMPrice:
-        key = model.split("/")[-1]
+        key = model.split("/")[-1].replace(".", "-")  # Vercel ids are dotted: claude-opus-5.5
         if key not in self.llm:
             raise UnpricedModel(f"model {model!r} has no price in the frozen sheet ({self.frozen_on})")
         return self.llm[key]

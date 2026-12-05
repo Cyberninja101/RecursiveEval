@@ -16,7 +16,7 @@ from pathlib import Path
 
 from envs.postgres import family
 from harness.env_service import EnvService, HiddenEvaluator
-from harness.fitness import default_fitness
+from harness.fitness import default_fitness, score_fitness
 from harness.ledger import Budget, JsonlLog, Ledger, new_id
 from harness.summary import _read, spend, summarize
 
@@ -26,6 +26,11 @@ LOOPS = {
         "task_module": "loops.adas.run_loop",
         "improver_module": "loops.adas.search",
         "validate": "loops.adas.validate:validate_forward_code",
+    },
+    "dgm": {  # agent = one module with forward (tuner) + improve (self-modifier); outer loop in harness/dgm.py
+        "task_module": "loops.dgm.run_tuner",
+        "improver_module": "loops.dgm.self_improve",
+        "validate": "loops.dgm.validate:validate_agent_code",
     },
 }
 
@@ -112,6 +117,7 @@ class Orchestrator:
         self.gateway_url: str | None = None
         self._lock = threading.Lock()
         self._default_E: dict[str, float] = {}
+        self.task_overrides: dict = {}
 
     # ---- run creation ------------------------------------------------------
     def _register(self, run: RunState) -> RunState:
@@ -119,6 +125,14 @@ class Orchestrator:
             self.runs[run.run_id] = run
             self.by_key[run.key] = run.run_id
         return run
+
+    def load_task(self, task_id: str) -> dict:
+        """Task card with self.task_overrides deep-merged in (e.g. --smoke shortens hidden evals)."""
+        def merge(a, b):
+            return {**a, **{k: merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+                            for k, v in b.items()}}
+        task = family.load_task(task_id)
+        return merge(task, self.task_overrides) if self.task_overrides else task
 
     def run_for_key(self, key: str) -> RunState | None:
         rid = self.by_key.get(key)
@@ -137,7 +151,7 @@ class Orchestrator:
         problems = _validator(loop)(code)
         if problems:
             raise ValueError("invalid loop code: " + "; ".join(problems))
-        task = family.load_task(task_id)
+        task = self.load_task(task_id)
         if phase == "meta" and task.get("split") != "train":
             raise ValueError(f"{task_id} is split={task.get('split')!r}: the improver may only use train tasks")
         run_id = new_id("run")
@@ -168,6 +182,20 @@ class Orchestrator:
             budget=Budget(meta_budget_usd, name=run_id),
             ledger=Ledger(d / "ledger.jsonl", run_id, None, "meta"),
             key=secrets.token_urlsafe(24), seed=seed, args={"train_tasks": train_tasks, **(args or {})},
+        )
+        run.archive_log = JsonlLog(d / "archive.jsonl")
+        self._write_meta(run)
+        return self._register(run)
+
+    def create_selfimprove_run(self, root: RunState, args: dict, budget_usd: float, run_dir: Path) -> RunState:
+        """One DGM self-improve step: a meta-phase improver run whose spend is chained to the DGM root budget."""
+        run_id = new_id("sim")
+        d = self._fresh_dir(run_dir, run_id)
+        run = RunState(
+            run_id=run_id, kind="improver", phase="meta", loop=root.loop, dir=d,
+            budget=Budget(budget_usd, parent=root.budget, name=run_id),
+            ledger=Ledger(d / "ledger.jsonl", run_id, root.run_id, "meta"),
+            key=secrets.token_urlsafe(24), seed=root.seed, args=args, parent=root,
         )
         run.archive_log = JsonlLog(d / "archive.jsonl")
         self._write_meta(run)
@@ -279,7 +307,7 @@ class Orchestrator:
         try:
             with ThreadPoolExecutor(max_workers=len(tasks)) as ex:
                 summaries = list(ex.map(one, tasks))
-            fit = self.fitness_fn(summaries, self.default_E)
+            fit = (score_fitness if parent.loop == "dgm" else self.fitness_fn)(summaries, self.default_E)
             per_task = [{"task_id": s["task_id"], "status": s["status"], "exit_code": s["exit_code"],
                          "spent_usd": s["layer2"]["total_usd"], "final": s["final"]} for s in summaries]
             job = {"status": "done", "candidate": k, "name": name, **fit, "runs": per_task,
@@ -297,7 +325,7 @@ class Orchestrator:
         with self._lock:
             if task_id in self._default_E:
                 return self._default_E[task_id]
-        task = family.load_task(task_id)
+        task = self.load_task(task_id)
         ev = self.hidden.evaluate_config(task, {}, task["default_tier"])
         sc = self.hidden.score(task, ev)
         cal = self.runs_root / "_calibration"
@@ -322,7 +350,7 @@ class Orchestrator:
                 best = max(done, key=lambda a: a["fitness"])
                 result = {"code": best["code"], "name": best["name"], "fitness": best["fitness"],
                           "chosen_by": "harness_argmax"}
-        if result:
+        if result and isinstance(result.get("code"), str):
             (run.dir / "result_loop.py").write_text(result["code"])
         out = {
             **self._meta(run), "train_tasks": run.args["train_tasks"], "meta_budget_usd": run.budget.limit,
