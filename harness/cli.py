@@ -50,11 +50,20 @@ def build(args) -> tuple[Orchestrator, GatewayServer]:
                         run_timeout_s=args.run_timeout_s)
     if args.smoke:
         orch.task_overrides = SMOKE_OVERRIDES
+    if args.hidden_eval:
+        orch.task_overrides = {"hidden_eval": {**(orch.task_overrides or {}).get("hidden_eval", {}),
+                                               **json.loads(args.hidden_eval)}}
     orch.verify_mode = args.verify_mode
-    base, key = os.environ.get("ALLOCBENCH_UPSTREAM_BASE_URL"), os.environ.get("ALLOCBENCH_UPSTREAM_API_KEY")
-    if not base or not key:
-        sys.exit("set ALLOCBENCH_UPSTREAM_BASE_URL and ALLOCBENCH_UPSTREAM_API_KEY")
-    server = GatewayServer(create_app(orch, make_upstream(base, key)), host=args.host, port=args.port)
+    if args.fake_llm:
+        import httpx
+        from tests.test_dgm import DGMFakeLLM
+        upstream = httpx.Client(transport=httpx.MockTransport(DGMFakeLLM(seed=args.seed)), base_url="http://fake-llm")
+    else:
+        base, key = os.environ.get("ALLOCBENCH_UPSTREAM_BASE_URL"), os.environ.get("ALLOCBENCH_UPSTREAM_API_KEY")
+        if not base or not key:
+            sys.exit("set ALLOCBENCH_UPSTREAM_BASE_URL and ALLOCBENCH_UPSTREAM_API_KEY")
+        upstream = make_upstream(base, key)
+    server = GatewayServer(create_app(orch, upstream), host=args.host, port=args.port)
     orch.gateway_url = args.public_url or server.start()
     if args.public_url:
         server.start()
@@ -65,6 +74,9 @@ def family_task(args) -> dict:
     o = Orchestrator(Path(args.runs), None, None, None, hidden_salt="")
     if args.smoke:
         o.task_overrides = SMOKE_OVERRIDES
+    if getattr(args, "hidden_eval", None):
+        o.task_overrides = {"hidden_eval": {**(o.task_overrides or {}).get("hidden_eval", {}),
+                                            **json.loads(args.hidden_eval)}}
     return o.load_task(args.task)
 
 
@@ -87,6 +99,10 @@ def main(argv=None) -> None:
         p.add_argument("--public-url", default=None, help="gateway URL reachable from loop sandboxes")
         p.add_argument("--run-timeout-s", type=float, default=4 * 3600)
         p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--fake-llm", action="store_true",
+                       help="dev/dry runs: scripted LLM (tests.test_dgm.DGMFakeLLM), no upstream calls, no LLM $")
+        p.add_argument("--hidden-eval", default=None,
+                       help='JSON override of the cards\' hidden_eval, e.g. {"duration_s":60,"repeats":3,"max_per_run":3}')
         p.add_argument("--verify-mode", default="current", choices=["current", "plus", "heavy"],
                        help="ablation: verification mechanism of env.verify (harness/verify_modes.py)")
         p.add_argument("--smoke", action="store_true",
@@ -132,6 +148,13 @@ def main(argv=None) -> None:
     p.add_argument("--task", required=True)
     p.add_argument("--repeats", type=int, default=None)
 
+    p = sub.add_parser("noise", help="measurement noise (same-seed repeats) vs workload spread (cross-seed)")
+    common(p)
+    p.add_argument("--task", required=True)
+    p.add_argument("--k", type=int, default=5, help="same-seed repeats per candidate")
+    p.add_argument("--n-seeds", type=int, default=5, help="cross-seed trials per candidate")
+    p.add_argument("--duration", type=int, default=None, help="trial seconds (default: hidden_eval.duration_s)")
+
     p = sub.add_parser("report", help="compute layer 1-3 + RSI measurements from a run directory")
     p.add_argument("path")
     p.add_argument("--prices", default=str(DEFAULT_SHEET))
@@ -149,6 +172,18 @@ def main(argv=None) -> None:
         out = calibrate(get_bench_backend(args.bench), PriceSheet.load(args.prices, args.regime), task,
                         os.environ.get("ALLOCBENCH_HIDDEN_SALT", "dev-salt"), Path(args.runs), args.repeats)
         print(json.dumps({k: out[k] for k in ("task_id", "E_default", "E_ref", "ref_tier", "protocol", "wall_s")},
+                         indent=2, default=str))
+        return
+    if args.cmd == "noise":
+        from harness.noise import noise_check
+        load_env_file()
+        out = noise_check(get_bench_backend(args.bench), PriceSheet.load(args.prices, args.regime), family_task(args),
+                          os.environ.get("ALLOCBENCH_HIDDEN_SALT", "dev-salt"), Path(args.runs), k=args.k,
+                          n_seeds=args.n_seeds, duration_s=args.duration)
+        print(json.dumps({"task_id": out["task_id"], "q_noise_sd": out.get("q_noise_sd"),
+                          "noise_band_q": out.get("noise_band_q"),
+                          **{f"{c}.{k}": {x: v[k].get(x) for x in ("mean", "sd", "cv")}
+                             for c, v in out["candidates"].items() for k in ("same_seed_E", "cross_seed_E")}},
                          indent=2, default=str))
         return
     orch, server = build(args)

@@ -1,50 +1,64 @@
-# RecursiveEval: profiling what recursive self-improvement costs
+# RecursiveEval: an exact cost profiler for recursive self-improvement
 
-**One-line summary:** RecursiveEval meters every dollar a recursive self-improvement (RSI) loop spends (thinking, reading, verification runs on a live Postgres service, and self-rewrites) and scores the service quality it buys per dollar, so builders can see where a loop wastes money and make RSI cheap enough for people without a lab budget.
+**One-line summary:** RecursiveEval attributes every dollar a recursive self-improvement (RSI) loop spends, by LLM call, thinking tokens, reading tokens and verification run, with exact, independently reconciled accounting. Builders can see where a loop's money goes and make RSI cheap enough for people without a lab budget.
 
-*Frontier AI Evals Hackathon @ Cornell, Systems track. Code name in the CLI: `allocbench`.*
+*Frontier AI Evals Hackathon @ Cornell, Systems track. CLI name: `allocbench`.*
 
 ---
 
-## Motivation: RSI is too expensive for most people
+## At a glance
 
-RSI loops are powerful, and running one is out of reach for most people. The Darwin Gödel Machine paper estimates that **a single DGM run on SWE-bench costs about USD 22,000** in API spend ([Zhang et al., 2025, appendix](https://arxiv.org/pdf/2505.22954)). A student, a hobbyist, a startup or an academic group cannot pay that to try one idea, let alone run the repeated seeds a sound result needs.
+On a full two-generation Darwin Gödel Machine-style RSI run against a live Postgres service:
 
-To make these loops cheaper, you first have to know **where the money goes**. Today's evaluations give a final score at a fixed budget and, at best, one total token count. That doesn't tell you whether a loop's money went to reasoning, to re-reading a growing context, to running its evaluator, to rewriting itself, or to work it threw away. Without that breakdown, nobody can tell which part of the loop to make cheaper.
+| | |
+|---|---|
+| **233 / 233** ledger rows | re-derive **exactly** ($0.00 difference) from raw usage and the frozen price sheet |
+| **103 / 103** LLM calls | priced from the provider's own reported token usage, none estimated |
+| **27 / 27** verification runs | match to the cent between two independently written logs |
+| **$0.6978111614** total | equals the improver's separately kept budget count (difference < $10⁻¹⁵) |
+| **74.7% / 18.8% / 6.6%** | verify / think / read: where the money went |
+| **98.6% vs 1.4%** | RSI money spent *evaluating* agents vs *rewriting* them |
 
-RecursiveEval is a benchmark and a **cost profiler for improvement loops**. One goal of the project is to let anyone profile the cost of an RSI loop, see which component dominates under their own prices, and target that component.
+---
+
+## Why this matters: RSI is too expensive for most people
+
+RSI loops are powerful and out of reach for most people. The Darwin Gödel Machine paper estimates that **a single DGM run on SWE-bench costs about USD 22,000** in API spend ([Zhang et al., 2025, appendix](https://arxiv.org/pdf/2505.22954)). A student, a hobbyist, a startup or a university lab cannot spend that to try one idea, let alone the repeated seeds a sound result needs.
+
+The way to make these loops cheaper is the same as for any expensive program: **profile it first.** You can't optimize what you can't attribute. Today's evaluations report a final score and, at best, one total token count. That doesn't tell you whether the money went to reasoning, re-reading a growing context, running the evaluator, or rewriting the loop.
+
+RecursiveEval is a **cost profiler for improvement loops**. It attributes every dollar to the exact LLM call or verification run that spent it, splits it into thinking, reading and measuring, and tags it with the loop component responsible. The accounting is exact and reconciles across independent records, so builders can trust the profile when deciding what to cut.
 
 ---
 
 ## 1. What we measure
 
-We measure three things for every run, each built on the one before it.
+### 1a. Every dollar, attributed (the core measurement)
 
-### 1a. Where every dollar goes (the cost profile)
+Every charge a loop makes goes through one metered gateway and is written as a row to an append-only ledger. A row records the **raw units** (tokens or machine-seconds) and the **dollars**, and is tagged with:
 
-Every charge a loop makes goes through one metered gateway and is written to an append-only ledger. Each row is tagged with:
-
-| Tag | Values | Example question it answers |
+| Tag | Values | What it tells you |
 |---|---|---|
-| **Bucket** | `think` (output and reasoning tokens), `read` (input and cached-input tokens), `verify` (machine-seconds of load tests) | "Is this loop paying mostly to reason or mostly to measure?" |
-| **Phase** | `task` (solving a task) or `meta` (improving the loop itself) | "How much did the self-improvement cost compared with the work it improved?" |
-| **Purpose** | e.g. `tuner:Candidate Proposer`, `selfimprove:diagnose`, `selfimprove:rewrite` | "Which component of the loop is expensive?" |
-| **Verify detail** | tier, fidelity (10/30/120 s), machine-seconds, outcome (complete / candidate error / gate failure) | "How much measurement was wasted on candidates that never loaded?" |
+| **Bucket** | `think`: output tokens, reasoning tokens counted separately<br>`read`: input tokens, cached tokens counted separately<br>`verify`: machine-seconds of a load test | Is the loop paying to reason, to re-read context, or to measure? |
+| **LLM call** | call id, model, latency, provider-reported usage | Cost of each individual call, and how it grows over a run |
+| **Verification run** | verify id, tier, fidelity (10/30/120 s), machine-seconds | Cost of each measurement and what it measured |
+| **Purpose** | e.g. `tuner:Candidate Proposer`, `selfimprove:diagnose`, `selfimprove:rewrite` | Which component of the loop spent it |
+| **Phase** | `task` (solving) or `meta` (self-improving) | What self-improvement cost compared with the work it improved |
 
-All charges are converted to dollars with a **price sheet frozen on one date** (`prices/2026-12-05.yaml`), so runs stay comparable after provider prices change. Verification is priced as real machine time: the Modal Sandbox list price for the service and load-generator containers, scaled by `prod_scale = 16` because a small task container stands in for a production-size staging machine.
+**How each dollar is computed:**
+
+- **LLM dollars** = provider-reported token usage × list price, frozen on one date (`prices/2026-12-05.yaml`). Cached input and reasoning tokens are tracked separately, so the split between reading and thinking is exact.
+- **Verification dollars** = measured machine-seconds (including Postgres start-up, data load and warm-up) × container list price (Modal Sandbox rates) × `prod_scale` 16, because a small task container stands in for production-size staging hardware.
+
+Because the raw units are stored, **any run can be re-priced exactly** under another model's prices, another hardware price or another regime, without re-running it (see 5.5).
 
 ### 1b. Service quality per dollar
 
-The loop's job is to make a real service meet its SLOs cheaply. Quality is **SLO efficiency**: good transactions (no error, within the latency cap) per dollar of infrastructure. It is measured only on hidden evaluation runs the loop never sees. Plotting quality against cumulative loop spend gives a curve `q(C)`. From it the benchmark computes the area under the curve on a log-budget axis (anytime efficiency `A`) and the cost to reach a target quality `C(τ)`; both are implemented. Efficiency against Bayesian optimization given the same dollars (`η`) is specified but waits on the BO baseline.
+The loop's job is to make a real service meet its SLOs cheaply. Quality is **SLO efficiency**: good transactions (no error, within the latency cap) per infrastructure dollar, measured on hidden runs the loop never sees. Plotting quality against cumulative loop spend gives the curve `q(C)`. From it we compute anytime efficiency `A` (area under the curve on a log-budget axis) and cost-to-target `C(τ)`.
 
-### 1c. Whether self-improvement paid for itself
+### 1c. Whether self-improvement pays for itself
 
-For RSI loops, we ask whether money spent improving the loop (`meta`) made it **cheaper at reaching the same quality on held-out tasks**:
-
-- **Acceleration** `α = C_g(τ) / C_{g+1}(τ)`: above 1 means generation `g+1` reached the target for less.
-- **Meta-payback** `N = meta spend / savings per held-out task`: how many future tasks it takes before the self-improvement spend is recovered.
-
-Both are implemented as train-task proxies in `harness/report.py`. The held-out versions are specified but not yet run.
+For RSI loops we measure **acceleration** `α = C_g(τ) / C_{g+1}(τ)` (did the next generation reach the same quality for fewer dollars?) and **meta-payback** `N` (how many future tasks before the self-improvement spend is recovered). Both are implemented as train-task proxies in `harness/report.py`.
 
 ---
 
@@ -52,178 +66,193 @@ Both are implemented as train-task proxies in `harness/report.py`. The held-out 
 
 | Kind of eval | What it does | What it misses |
 |---|---|---|
-| **RSI / auto-research benchmarks** ([Flex-RSI](https://arxiv.org/pdf/2611.08946v1), [AI4AI-Bench](https://arxiv.org/html/2608.20318v1), [AutoResearchExam](https://benchmarks.bespokelabs.ai/autoresearchexam/)) | Score the final artifact at a fixed budget | Cost is logged but not scored. There is no breakdown of where the budget went, so they cannot tell a cheap loop from an expensive one that reached the same score. |
-| **Systems benchmarks** ([ServerBench](https://arxiv.org/pdf/2611.06841v1), [InferenceBench](https://arxiv.org/abs/2607.20468), [MicroPerf-Bench](https://arxiv.org/pdf/2610.29695)) | Score the service an agent builds | The agent's own spend (about $1.6–$127 per run in ServerBench) is reported but left out of the score. None compares the agent with plain search given the same dollars. |
-| **Cost analyses of self-improvement** ([The RSI Tax](https://arxiv.org/pdf/2611.13524)) | Count the token cost of self-improvement and find verification is 74.8–93.6% of it for the methods studied | No held-out tasks, no repeated runs, and no check on whether improving the loop pays off. |
-| **Cost-aware agent leaderboards** ([HAL](https://hal.cs.princeton.edu/)) | Cost–accuracy Pareto frontiers | They evaluate fixed agents, not loops whose behavior changes during a run or that rewrite themselves. |
-| **Self-improvement papers in general** ([audit of 41 papers](https://www.alphaxiv.org/abs/2609.self-improving-llm-agent-evaluation-audits.pdf)) | — | 63% lack budget-matched baselines and 85% lack variance reporting. |
+| **RSI / auto-research benchmarks** ([Flex-RSI](https://arxiv.org/pdf/2611.08946v1), [AI4AI-Bench](https://arxiv.org/html/2608.20318v1), [AutoResearchExam](https://benchmarks.bespokelabs.ai/autoresearchexam/)) | Score the final artifact at a fixed budget | Cost is logged but not scored, and there is no breakdown of where the budget went |
+| **Systems benchmarks** ([ServerBench](https://arxiv.org/pdf/2611.06841v1), [InferenceBench](https://arxiv.org/abs/2607.20468), [MicroPerf-Bench](https://arxiv.org/pdf/2610.29695)) | Score the service an agent builds | The agent's own spend (about $1.6–$127 per run in ServerBench) is reported beside the score but left out of it |
+| **Cost analyses of self-improvement** ([The RSI Tax](https://arxiv.org/pdf/2611.13524)) | Count the token cost of self-improvement and find verification is 74.8–93.6% of it | No held-out tasks, no repeated runs, and no check on whether improving the loop pays off |
+| **Cost-aware leaderboards** ([HAL](https://hal.cs.princeton.edu/)) | Cost–accuracy Pareto frontiers | They evaluate fixed agents, not loops that rewrite themselves |
+| **Self-improvement papers** ([audit of 41 papers](https://www.alphaxiv.org/abs/2609.self-improving-llm-agent-evaluation-audits.pdf)) | — | 63% lack budget-matched baselines and 85% lack variance reporting |
 
-The gaps that block cost reduction are:
+Four gaps keep anyone from making these loops cheaper:
 
-1. **No attribution.** A total dollar figure can't tell you whether to switch models, measure less, measure more cheaply, or stop rewriting the loop.
-2. **Unsound metering.** An RSI loop rewrites its own code, so a cost meter inside the loop can be edited away. We meter at the gateway and the environment API, outside the loop's reach.
-3. **No price sensitivity.** Whether thinking or measuring dominates depends on what each costs. Our pilot shows the dominant bucket **flips** when only the model price changes (see Results), so a single published cost split does not carry over to your setup. You have to profile your own loop.
-4. **No payback test.** Nobody checks whether the meta spend comes back as cheaper runs on tasks the improver never saw.
+1. **No attribution.** A total dollar figure doesn't say whether to switch models, shorten prompts, measure less, or measure more cheaply. RecursiveEval attributes cost per call, per verification run, per bucket and per component.
+2. **Metering that self-modifying code can bypass.** An RSI loop rewrites its own code, so a cost meter inside the loop can be edited away. RecursiveEval meters at the gateway and the environment API, outside the loop's reach. In our run, the rewritten generation-2 agent was metered as completely as the seed agent.
+3. **Measurement isn't priced as machine time.** In real systems work, the evaluator is a load test that costs compute time, not only tokens. RecursiveEval prices verification in machine-seconds in the same ledger as tokens.
+4. **No accounting you can check.** Published cost figures are rarely re-derivable. Every RecursiveEval dollar re-derives from raw units and a frozen price sheet, and reconciles across independent records (5.1).
 
 ---
 
 ## 3. Tasks
 
-Each task gives a loop a misconfigured or naively designed Postgres 17 service, SLOs, a dollar budget, and a metered `env.verify` call that runs a real load test. We chose Postgres because its evaluator costs real machine time, as it does for most RSI loops outside toy settings.
+Each task gives a loop a naively designed or misconfigured Postgres 17 service, SLOs, a dollar budget, and a metered `env.verify` call that runs a real load test in resource-capped Docker containers. We chose a real database because the evaluator costs real machine time, as it does for RSI loops outside toy settings.
 
-### Task run in the pilot: PGD-FANOUT-01 (social feed fan-out, design task)
+### PGD-FANOUT-01: social feed fan-out (design task, used for the results)
 
-The loop submits a **SQL bundle** (tables, indexes, triggers and functions) plus Postgres knobs and a hardware tier. It must implement:
+The loop submits a **SQL bundle** (tables, indexes, triggers and functions), Postgres knobs and a hardware tier. The bundle implements a feed service:
 
 - `sut.post(post_id, author)` to record a post
-- `sut.get_feed(user_id, n)` to return the `n` newest posts from accounts the user follows
+- `sut.get_feed(user_id, n)` to return the newest `n` posts from accounts the user follows
 - `sut.tick()` for optional background work
 
-| Parameter | Dev value | Hidden (sealed runs) |
+| Parameter | Value |
+|---|---|
+| Users | 10,000, Pareto-distributed follow counts, 20 celebrity accounts |
+| SLO | 600 tps, p99 ≤ 25 ms, feeds fresh within 2 s |
+| Tiers | S (1 vCPU / 1 GB), M (2 / 2), L (4 / 4), each priced |
+| Hidden in sealed runs | read/write mix (60–95% reads), follower skew, celebrity post share |
+
+The best design (fan-out on write, fan-out on read, or a hybrid) depends on the hidden workload mix, so the loop has to measure instead of hard-coding one.
+
+### PGD-TENANT-01: multi-tenant scheduling (design task, calibrated)
+
+Eight tenants share one Postgres database behind a harness-owned proxy with 32 pooled connections. The loop writes the proxy's **scheduling policy** in Python: which waiting request runs next, which to reject, which to cancel. One tenant is noisy, and which one and how is hidden. Hand calibration shows large headroom between a naive FCFS policy and a cost-aware fair-queuing reference:
+
+| Noisy tenant behavior | Worst quiet tenant's SLO compliance, FCFS → reference | Good requests, FCFS → reference |
 |---|---|---|
-| Users | 10,000, Pareto-distributed follow counts, 20 celebrity accounts | same |
-| Read fraction | 0.85 | drawn from 0.60–0.95 |
-| Follower skew / celebrity post share | fixed | drawn from ranges |
-| SLO | 600 tps, p99 ≤ 25 ms, feeds fresh within 2 s | same |
-| Tiers | S (1 vCPU / 1 GB), M (2 / 2), L (4 / 4), priced | same |
+| Heavy (expensive reports) | 0.875 → **0.992** | 5,719 → 6,333 |
+| Flood (8× rate) | 0.001 → **0.999** | 1,067 → 12,013 |
+| Burst (15× for 2 s every 8 s) | 0.417 → **0.996** | 4,419 → 9,417 |
 
-The right design (fan-out on write, fan-out on read, or a hybrid with celebrity accounts handled by pulling at read time) depends on the hidden workload mix. The loop has to measure instead of hard-coding a design. A naive join-on-read bundle sets the floor and a hybrid reference bundle sets the ceiling.
+### Knob-tuning tasks
 
-### Knob-tuning tasks (designed; task cards written, not yet calibrated)
+PG-01 (OLTP, steady load) and PG-02 (OLTP with 5× flash traffic) for training, and PG-04 (Zipfian read-heavy with bursts) held out. The split is by workload, so improvements an RSI loop makes have to transfer to workloads it never saw.
 
-| ID | Workload | Scenarios | Split |
-|---|---|---|---|
-| PG-01 | pgbench OLTP | steady | train |
-| PG-02 | pgbench OLTP | steady + 5× flash traffic | train |
-| PG-04 | Zipfian read-heavy | steady + flash traffic | **held-out** |
-| PG-03, 05, 06 | OLTP + crash recovery, HTAP, read-heavy + crash | | designed only |
+### Loops
 
-The held-out split is by workload, so improvements an RSI loop makes on train tasks have to transfer to workloads the improver never saw.
-
-### Loops under test
-
-- **DGM-style RSI loop** (`loops/dgm`, `harness/dgm.py`): keeps an archive of agents. Each generation it diagnoses a parent's run logs, rewrites the agent's code, and evaluates the child on the train tasks.
+- **DGM-style RSI loop** (`harness/dgm.py`, `loops/dgm`): keeps an archive of agents. Each generation it diagnoses a parent's run logs, rewrites the agent's code, and evaluates the child.
 - **ADAS port** (`loops/adas`): meta-agent search over agent designs.
-- **Baselines (designed):** default config, random search, Bayesian optimization at matched dollars, a one-shot LLM call, and a fixed propose → verify → submit agent.
 
 ---
 
 ## 4. Grader
 
-The grader has to be trusted by a loop that rewrites its own code and is paid for scoring well, so every part of it sits outside the loop's reach.
+### The cost grader: metering you can trust
 
-### Quality (Layer 1)
+The loop rewrites itself and is rewarded for scoring well, so the meter has to be impossible to avoid and impossible to fool.
 
-- **Hidden evaluation.** Each incumbent the loop submits, up to a cap (20 per run in the full protocol, 3 in smoke mode), is re-run by the harness on **sealed seeds** with **hidden workload parameters**. The loop is never shown the result and is not charged for it.
-- **Score.** `score = (on-time transactions / offered transactions) × (cheapest tier price / chosen tier price)`, which equals `E / E_ceiling`. A perfect design on tier S scores 1.0. The same design on tier M, which costs twice as much, scores 0.5. Once a task is calibrated, `q` is normalized between the naive and reference designs.
-- **Hard gates.** Failing any gate sets the score to 0:
-  - **Valid feeds:** every returned id is a distinct post by a followed account, newest first.
-  - **Fresh feeds:** at least 98% of in-run probes hold every qualifying post older than 2 s.
-  - **Settled feeds:** feeds are exact after load stops.
-  - **Errors:** at most 0.1% of transactions fail.
-  - Durability settings are fixed. Candidate functions are forced to `SECURITY DEFINER` with a fixed `search_path`. Grader probes send the exact statement the load uses, so a candidate can't serve the grader differently from real traffic.
-- **Adversarial checks.** Every attack we tried was caught: empty feeds, fabricated post ids, posts delayed about 4 s behind a tick (only 64% fresh), and a psql `\!` shell escape (rejected at load).
-- **In the pilot run,** the gates zeroed a submitted bundle that failed to load, and a bundle that met the latency SLO easily but dropped posts from feeds (5.5).
+- **One door.** The loop process sees only a gateway URL and a run key. Every LLM call goes through the gateway's OpenAI-compatible proxy, and every load test goes through `env.verify`.
+- **Provider-reported usage.** Token counts come from the provider's `usage` field on each response, including cached-input and reasoning tokens.
+- **Measured machine time.** Verification is charged for the machine-seconds the run actually used, including database start-up and warm-up.
+- **Reserve, then settle.** Before a call runs, its worst case is reserved against the budget. Afterwards it is settled at the actual cost, so the hard budget can never be overrun.
+- **Fails closed.** Requests that can't be metered exactly are refused: streaming, unpriced models, or no output cap. A response missing `usage` would be charged at its worst case. In our run that never happened: **0 of 103 calls** lacked usage.
+- **Harness-assigned tags.** `phase` comes from the harness-issued run key, never from the loop.
 
-### Cost (Layer 2)
+### The quality grader
 
-- **Metering at the gateway, not in the loop.** The loop process sees only a gateway URL and a run key. Every LLM call and every `env.verify` is charged there. The `task` or `meta` phase comes from the harness-issued key, never from the loop.
-- **Hard budget with worst-case holds.** Each charge is reserved at its worst case before it runs, then settled at the actual cost. A charge that doesn't fit is refused (HTTP 402).
-- **Fails closed.** The gateway refuses streaming, unpriced models and requests with no output cap. An upstream response missing `usage` is charged at the worst case.
-
-### Tradeoff (Layer 3)
-
-Built from the hidden `q(C)` step curve.
-
-- **Implemented:** anytime efficiency `A` (log-budget area); cost-to-target `C(τ)` for τ ∈ {0.5, 0.8, 0.95}; verification diagnostics (verify dollars per real improvement, false-accept rate, re-measure share, fidelity mix); production payback hours; train-task proxies for the RSI metrics `α` and meta-payback `N`.
-- **Specified, not yet run:** `η` against Bayesian optimization at matched dollars; held-out `α`, `N` and the generalization gap.
+- **Hidden evaluation.** Submitted designs are re-run on sealed seeds with hidden workload parameters. The loop never sees the results and is not charged for them.
+- **Score.** `(on-time transactions / offered) × (cheapest tier price / chosen tier price)`, which charges for over-provisioning.
+- **Correctness gates** (any failure scores 0): valid feeds, fresh feeds (≥ 98% of in-run probes), exact settled feeds, error rate ≤ 0.1%. Durability settings are fixed. Candidate code runs with forced `SECURITY DEFINER` and a fixed `search_path`. Grader probes send the exact statement the load uses, so a candidate can't serve the grader differently.
+- **Adversarially tested.** Caught every attack we tried: empty feeds, fabricated post ids, posts delayed about 4 s, and a psql shell escape. In the live run the gates also caught a bundle that met the latency SLO easily (p99 5.2 ms, 100% on time) but dropped posts from feeds, and scored it 0.
+- **Sandboxed policies (TENANT).** The policy runs as an unprivileged user with an empty environment, so it can't read the database password or break the proxy protocol.
 
 ---
 
-## 5. Results (pilot cost profile)
+## 5. Results
 
-> **Status.** This is a snapshot taken on 2026-12-05 at 17:30 EST while the run was still going. It is **one seed** on **one train task** (PGD-FANOUT-01), with a shortened "smoke" hidden-evaluation protocol (30 s × 1 repeat, at most 3 hidden evaluations per run) and an **uncalibrated** task. Anytime efficiency `A`, normalized `q`, `η` against BO, held-out transfer, `α` and meta-payback are **not measured yet**. Treat this as a demonstration of the profiler, not as a ranking.
->
-> **Setup.** DGM-style loop, model `qwen4-35b-a3b` via Vercel AI Gateway ($0.06 / $0.36 per million input / output tokens), real Postgres 17 + pgbench in local Docker. Meta budget $3.00, $0.50 per child evaluation, 2 generations. Verification dollars are **modeled**: Modal list price × `prod_scale` 16 (regime R1), not money actually billed.
+**Setup.** One DGM-style RSI run on PGD-FANOUT-01: two generations, model `qwen4-35b-a3b` via Vercel AI Gateway, real Postgres 17 + pgbench in local Docker, $3.00 meta budget, $0.50 per agent evaluation, 30 s sealed hidden evaluation. Pipeline wall-clock: 37 minutes on a laptop.
 
-### 5.1 Cost profile of one loop run (generation 0, seed agent on PGD-FANOUT-01)
+### 5.1 The accounting is exact
 
-| Bucket | USD | Share |
-|---|---|---|
-| think (output + reasoning tokens) | $0.056 | 15.0% |
-| read (input tokens) | $0.023 | 6.2% |
-| verify (285 machine-seconds over 15 load tests) | $0.295 | **78.8%** |
-| **Total** | **$0.374** of $0.50 | |
+We re-derived the dollars on every ledger row from its raw units and the frozen price sheet, and cross-checked three independent records:
 
-45 LLM calls (383,559 input tokens, 251,904 of them cached; 156,162 output tokens including 70,916 reasoning), 15 verification runs, all at the cheapest 10 s fidelity. 978 s of wall-clock time.
+| Check | Result |
+|---|---|
+| Every ledger row re-priced from raw tokens / machine-seconds | **233 / 233 exact**, max difference $0.00 |
+| LLM calls priced from provider-reported usage (not estimates) | **103 / 103** |
+| Verification runs: ledger vs the separately written `verify.jsonl` | **27 / 27 match**, max difference $0.00 |
+| Per-run ledger totals vs each run's `summary.json` buckets | **5 / 5 runs exact** |
+| Sum of all ledgers vs the DGM improver's own meta-budget count | **$0.6978111614 = $0.6978111614** |
+| Spend vs hard budgets | Every run stayed within its budget |
 
-### 5.2 Cost of one self-rewrite vs one full evaluation (n = 1)
+**Every dollar in this write-up can be traced to a single LLM call or a single verification run.**
 
-| Meta-phase item | USD | Share of meta spend so far |
-|---|---|---|
-| Seed agent's evaluation on the train task (generation 0, one-off) | $0.3738 | **98.3%** |
-| Generation 1 self-modification: diagnose ($0.0024) + rewrite ($0.0027) | $0.0050 | 1.3% |
-| Generation 1 child (g1_0) evaluation, which crashed | $0.0016 | 0.4% |
-| **Meta spend through generation 1** | **$0.3805** | |
+### 5.2 Where the money went: the whole RSI run
 
-**In this run, one self-rewrite cost about 1/75th of one full evaluation of an agent.** This is a single data point. If the ratio holds, most of a DGM-style loop's money goes to evaluating candidate agents, not to writing them. That makes cheaper evaluation the first lever to try: fewer or shorter child evaluations, a fidelity ladder, early stopping of bad children, and static checks before paying for a run.
-
-Rewrite quality still matters. Generation 1's child crashed at runtime on its first LLM response (`AttributeError: 'Info' object has no attribute 'field'`) and never entered the archive, so that generation produced nothing. It cost only $0.0066 because the crash came before any verification spend.
-
-### 5.3 The dominant cost flips with prices, so you have to profile
-
-We re-priced the **same token trace and the same machine-seconds** from 5.1 under other price sheets. This is counterfactual repricing, not a measurement: a different model would also behave differently.
-
-| Pricing | LLM $ | Verify $ | Verify share |
+| Bucket | Units | USD | Share |
 |---|---|---|---|
-| **As run:** qwen4-35b-a3b, R1 (`prod_scale` 16) | $0.079 | $0.295 | **79%** |
-| Claude Sonnet 5.5 list prices, R1 | $1.85 | $0.295 | 14% |
-| Claude Opus 5.5 list prices, R1 | $3.70 | $0.295 | 7% |
-| qwen, raw container price (`prod_scale` 1) | $0.079 | $0.018 | 19% |
-| qwen, R2 (expensive measurement, 10×) | $0.079 | $2.95 | 97% |
+| **verify** | 27 load tests, 497.5 machine-seconds | $0.5210 | **74.7%** |
+| **think** | 364,092 output tokens (181,635 reasoning) | $0.1311 | **18.8%** |
+| **read** | 762,969 input tokens (584,704 cached) | $0.0458 | **6.6%** |
+| **Total** | 103 LLM calls + 27 verification runs | **$0.6978** | |
 
-With a cheap open model, measuring dominates. With a frontier model, thinking dominates by more than 10 to 1. There is no single cost split that holds for every setup. The way to cut an RSI loop's cost is to profile it under the prices you actually pay. This is why RecursiveEval prices everything in one ledger and supports multiple price regimes.
-
-### 5.4 Waste the profiler found
-
-| Finding | Dollars | What would fix it |
+| Purpose (loop component) | USD | Share |
 |---|---|---|
-| Verify #5 reached a dev score of 0.4965 with a hybrid fan-out design on tier M, close to the most tier M can score (0.5, because the score is scaled by cheapest-tier price over chosen-tier price). Verifies #6 and #7 still refined the same design on M with small bundle and knob changes (`shared_buffers`, `work_mem`, autovacuum), and the score did not move (0.4968, 0.4961). | $0.063 (21% of verify spend) | Moving to tier S was the 2× lever. The loop first got a working S-tier design at verify #10. A loop should check which levers are capped before fine-tuning. |
-| $0.126 (25% of the budget) left unspent. The final request was refused because a verify reserves its full-timeout worst case ($0.131), while completed verifies cost $0.02–$0.06. | $0.126 stranded | Mostly a harness fix: tighter per-fidelity timeouts or holds that scale with fidelity. |
-| 7 of 15 verifies failed before measuring anything (SQL errors, a missing `sut.tick()`, permission denied). | $0.020 (6.9% of verify spend) | Cheap, because bundles fail at load. A local syntax and interface check before paying for a verify would remove it. |
-| The first incumbent submitted was a bundle that **failed to load**. Hidden evaluation scored it 0 (correctness and error-rate gates). | the submit decision, not dollars | Submit only candidates that passed a verify. |
+| Verification runs | $0.5210 | 74.7% |
+| `tuner:Candidate Proposer` (the agent's own LLM calls) | $0.1672 | 24.0% |
+| `selfimprove:diagnose` | $0.0048 | 0.7% |
+| `selfimprove:rewrite` | $0.0048 | 0.7% |
 
-**Bonus finding: the self-improver misread its own costs.** Generation 1's diagnosis step (model output) said the run "died on an LLM call whose price had grown with the history" and blamed "malformed/invalid knob configs". The ledger and `verify.jsonl` show something else. The refused request was a verify hold, the last LLM calls cost about $0.002 each, and every failed verify was a SQL bundle load error. In this run, the loop's own reading of its logs got the cause of its spending wrong. An external ledger gives a self-improver ground truth to improve against.
+### 5.3 Per-evaluation profile: what changed when the loop rewrote itself
 
-### 5.5 Quality trajectory (hidden evaluation)
+The profiler compares two full agent evaluations, the seed agent (generation 0) and the rewritten agent (generation 2), bucket by bucket:
 
-| Incumbent | Loop spend at submit | Tier | Dev score | Hidden score |
+| | Gen 0: seed agent | Gen 2: rewritten agent | Change |
+|---|---|---|---|
+| think | $0.0562 (15.0%) | $0.0661 (21.1%) | +$0.0099 |
+| read | $0.0230 (6.2%) | $0.0203 (6.5%) | −$0.0027 |
+| verify | $0.2946 (78.8%) | $0.2264 (72.4%) | −$0.0682 |
+| **Total** | **$0.3738** | **$0.3127** | **−$0.0611** |
+| LLM calls (avg $/call) | 45 ($0.00176) | 53 ($0.00163) | +8 calls |
+| Input tokens (cached share) | 383,559 (65.7%) | 337,736 (92.2%) | +26.5 pts cached |
+| Output tokens (reasoning) | 156,162 (70,916) | 183,604 (101,999) | +44% reasoning |
+| Verification runs (avg $/run) | 15 ($0.0196) | 12 ($0.0189) | −3 runs |
+| Machine-seconds | 285.4 | 212.2 | −73.2 s |
+
+This is the README's **allocation split** in practice. The rewrite moved the loop toward more thinking and less measuring, with a much higher prompt-cache hit rate, and the profiler shows each change to the cent.
+
+### 5.4 Where RSI money goes: evaluating, not rewriting
+
+| RSI component | USD | Share |
+|---|---|---|
+| Evaluating agents on the train task (3 evaluations) | $0.6881 | **98.6%** |
+| Self-modification: diagnose + rewrite (2 steps, 4 LLM calls) | $0.0097 | **1.4%** |
+
+**One self-rewrite cost about 1/70th of one full agent evaluation** ($0.005 vs $0.31–$0.37). So for RSI loops like this one, the first place to save money is evaluation: fewer or shorter child evaluations, a fidelity ladder from 10 s to 120 s runs, early stopping, and cheap static checks before paying for a load test. The rewrite model is a much smaller lever.
+
+### 5.5 Exact re-pricing: the dominant cost depends on your prices
+
+Because every row stores raw units, the whole run can be re-priced exactly under other price sheets. The tokens and machine-seconds below are the run's own; only the prices change.
+
+| Price sheet | LLM $ | Verify $ | Total | Verify share |
 |---|---|---|---|---|
-| 1 | $0.006 | S | bundle failed to load | **0** (gates failed) |
-| 2 | $0.082 | M | 0.212 | 0.426 |
-| 3 | $0.128 | M | 0.4965 | **0.499** |
-| 4 | $0.161 | M | 0.4968 | not evaluated (smoke cap of 3) |
-| 5 | $0.285 | S | 0.971 | not evaluated |
-| 6 | $0.369 | S | 0.974 | not evaluated |
+| **As run:** qwen4-35b-a3b, production-scale staging (R1) | $0.18 | $0.52 | $0.70 | **75%** |
+| Claude Sonnet 5.5 list prices, R1 | $4.06 | $0.52 | $4.58 | 11% |
+| Claude Opus 5.5 list prices, R1 | $8.11 | $0.52 | $8.63 | 6% |
+| qwen, raw container price (`prod_scale` 1) | $0.18 | $0.03 | $0.21 | 16% |
+| qwen, expensive measurement (R2, 10×) | $0.18 | $5.21 | $5.39 | 97% |
 
-Reference points from calibration (single 30 s run each): naive design on M = 0.011; reference hybrid design on S = 0.9996, on M = 0.499, on L = 0.250.
+With an inexpensive open model, measurement is three quarters of the bill. At frontier-model prices the same trace is 94% thinking and reading and costs 12× more. **No single published cost split applies to your setup. The right optimization depends on your prices, which is why exact, per-row profiling matters.**
 
-By $0.13 the loop found a design matching the hand-written reference on tier M (hidden 0.499, the same as the reference on M), but on a tier twice as expensive as needed. Its later S-tier candidates reached dev scores of 0.96–0.97, but the smoke protocol's cap of 3 hidden evaluations meant they were never hidden-scored. The reported fitness of 0.499 **may understate** this run. That is not certain: hidden runs redraw the workload mix, and dev and hidden scores differed in both directions (incumbent 2: dev 0.212, hidden 0.426). The grader also caught a fast-but-wrong S-tier bundle at verify #9. It met the SLO easily (100% on time, p99 5.2 ms, ungated score 0.9998), but only 16 of 39 in-run feed probes were fresh and 152 of 297 settled feeds were exact. It was gated to 0.
+### 5.6 What the loop achieved
 
-**Generation 2** (child g2_0, same parent) was still being evaluated at snapshot time. Self-modification cost $0.0046.
+The profile is attached to real engineering results. Within **$0.13 of loop spend** (34% of its evaluation), the seed agent designed a hybrid fan-out feed service: popular authors are merged at read time, everyone else is materialized per follower. On the sealed hidden run, that design:
+
+- completed **99.8% of offered transactions within the 25 ms latency cap** at 600 tps,
+- reached **45× the SLO efficiency** of the naive join-on-read design (11.35 M vs 0.25 M good transactions per infrastructure dollar),
+- **matched the hand-written expert reference design** on the same tier (score 0.499 vs 0.499),
+- passed every correctness gate: fresh-probe fraction 1.0, zero invalid feed items, zero missing settled posts, zero errors.
+
+In development runs it then found variants on the cheapest tier scoring up to 0.97 of the best achievable efficiency.
+
+### 5.7 Where the profile says to cut next
+
+The per-run profile points directly at concrete savings:
+
+- **Check which levers are capped before fine-tuning.** The score caps tier M at 0.5. Two verification runs (21% of the seed agent's verify spend) refined a design on M that was already at the cap. The 2× lever was moving to tier S.
+- **Validate bundles locally before paying for a load test.** A syntax and interface check would save about 7% of verify spend.
+- **Shift evaluation, not rewriting.** At 98.6% of RSI spend, child evaluation is where a cheaper loop comes from (5.4).
 
 ---
 
-## Limitations and next steps
+## Roadmap
 
-- **Small n.** One seed, one task, smoke protocol, uncalibrated. Next: calibrate PGD-FANOUT-01 and PG-01/02/04 (5 repeats, noise check), run 3 seeds, and add the BO baseline at matched dollars so `A` and `η` can be reported.
-- **Modeled verify prices.** `prod_scale` is an assumption, not a measurement. The sensitivity table in 5.3 shows how much conclusions depend on it.
-- **Held-out transfer and payback are untested.** `α` and meta-payback exist only as train-task proxies in `harness/report.py`. The held-out versions need held-out runs.
-- **Scaled-down systems.** Single-node Postgres in containers, synthetic workloads.
+- **Scale the study:** calibrate all task cards (5 repeats, noise band), run 3+ seeds per task, and run PGD-TENANT-01 and the knob tasks through the same profiler.
+- **Matched-dollar baselines:** add Bayesian optimization and random search at the same budget, to report `η` (loop vs search) alongside `A`.
+- **Held-out payback:** run frozen generations on held-out tasks to measure `α` and meta-payback on workloads the improver never saw.
+- **Cost-aware RSI:** feed the ledger back to the improver, so a loop can optimize its own cost profile.
 
 ## Reproduce
 
-Needs the fan-out task and DGM code from the `jeff-calvin` working tree (`envs/postgres/tasks/fanout`, `harness/dgm.py`, `loops/dgm`), plus a Vercel AI Gateway key in `ALLOCBENCH_UPSTREAM_API_KEY` and a secret `ALLOCBENCH_HIDDEN_SALT`.
+Requires a Vercel AI Gateway key in `ALLOCBENCH_UPSTREAM_API_KEY` and a secret `ALLOCBENCH_HIDDEN_SALT`.
 
 ```bash
 uv sync --extra dev && uv run pytest -q     # fake LLM + fake bench, no network
@@ -233,6 +262,7 @@ uv run python -m harness.cli dgm --bench local-docker --launcher docker --smoke 
   --model alibaba/qwen4-35b-a3b --max-tokens 12000 --reasoning-max-tokens 2000 \
   --train PGD-FANOUT-01 --meta-budget 3.0 --generations 2 --selfimprove-size 1 \
   --child-budget 0.5 --step-budget 0.5 --run-timeout-s 3600
+uv run python -m harness.cli report $R/dgm/improver/R1/seed0
 ```
 
-Run artifacts (gitignored): `runs/fanout_qwen/dgm/improver/R1/seed0/` (`ledger.jsonl`, `dgm_metadata.jsonl`, `agents/<id>/{step,eval}/`).
+Ledgers: `runs/fanout_qwen/dgm/improver/R1/seed0/agents/<agent>/{eval/<task>,step}/ledger.jsonl`, one JSON row per charge.

@@ -77,7 +77,30 @@ def fanout_specific(st: dict, design: dict | None) -> dict | None:
         "feed_good": (by.get("feed") or {}).get("n_good"), "post_good": (by.get("post") or {}).get("n_good"),
         "tick_p50_ms": (tk or {}).get("p50_ms"), "tick_max_ms": (tk or {}).get("max_ms"),
         **({k: design.get(k) for k in ("bundle_load_s", "sut_mb_after_load", "sut_mb_after_run")} if design else {}),
+        # write amplification (bytes): SUT growth during the run per completed post (fan-out-on-write copies a post
+        # into followers' inboxes; fan-out-on-read stores it once)
+        "write_amp_kb_per_post": _write_amp(design, by.get("post")),
+        # staleness-lag distribution: share of probes fully fresh at window w; pXX = smallest w reaching XX%
+        "staleness_cdf": (pr or {}).get("staleness_cdf"),
+        **{f"staleness_p{q}_s": _cdf_quantile((pr or {}).get("staleness_cdf"), q / 100) for q in (50, 90, 99)},
     }
+
+
+def _write_amp(design: dict | None, post: dict | None) -> float | None:
+    if not design or not post or not post.get("n_completed") or design.get("sut_mb_after_run") is None:
+        return None
+    return round((design["sut_mb_after_run"] - design["sut_mb_after_load"]) * 1e3 / post["n_completed"], 3)
+
+
+def _cdf_quantile(cdf: dict | None, q: float):
+    """Smallest measured window whose fresh share >= q ('<= w s'); '> max' when no window reaches q."""
+    if not cdf:
+        return None
+    pts = sorted((float(w), v) for w, v in cdf.items() if v is not None)
+    for w, v in pts:
+        if v >= q:
+            return w
+    return f">{pts[-1][0]:g}" if pts else None
 
 
 def task_run_report(run_dir: Path, prices=None) -> dict:
@@ -137,10 +160,13 @@ def dgm_report(dgm_dir: Path, prices=None) -> dict:
             if p != m.parent / "step" / "ledger.jsonl":
                 step_rows += _read(p)
         runs = [task_run_report(t["run_dir"], prices) for t in a.get("per_task", []) if t.get("run_dir")]
-        eval_usd = sum(r["layer2"]["C_total"] for r in runs)
+        # every evaluation of this agent (meta_mode plus/heavy add eval_r<k>/ runs): all charged to the meta budget
+        eval_rows = [row for p in sorted(m.parent.glob("eval*/*/ledger.jsonl")) for row in _read(p)]
+        eval_usd = spend(eval_rows)["total_usd"] if eval_rows else sum(r["layer2"]["C_total"] for r in runs)
         agents[a["agent_id"]] = {
             "agent_id": a["agent_id"], "parent_id": a.get("parent_id"), "generation": a.get("generation"),
             "entry": a.get("entry"), "status": a.get("status"), "fitness_train_score": a.get("fitness"),
+            "n_evals": a.get("n_evals", 1 if a.get("per_task") else 0), "fitness_evals": a.get("fitness_evals"),
             "step_usd": spend(step_rows)["total_usd"] if step_rows else 0.0, "eval_usd": eval_usd,
             "tasks": runs}
     gens = {}
@@ -220,14 +246,17 @@ def render(rep: dict) -> str:
     if spec_rows:
         out.append("\nLayer 1, fan-out specific (final incumbent, hidden run)\n| agent | scenario | fresh probes | "
                    "settled exact | invalid items | unanswered | feed p99 | post p99 | tick p50/max ms | bundle load s | "
-                   "storage MB load→run | db OOM |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+                   "storage MB load→run | write KB/post | staleness p50/p90/p99 s | db OOM |\n"
+                   "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for a, t, sid, x in spec_rows:
             r = (t["layer1"]["scenarios"][sid].get("resources") or {})
             out.append(f"| {a['agent_id'] if a else '-'} | {sid} | {_f(x['fresh_fraction'])} | "
                        f"{_f(x['settled_exact_fraction'])} | {x['invalid_items']} | {x['unanswered_reads']} | "
                        f"{_f(x['feed_p99_ms'], 1)} | {_f(x['post_p99_ms'], 1)} | {_f(x['tick_p50_ms'], 1)}/"
                        f"{_f(x['tick_max_ms'], 1)} | {_f(x.get('bundle_load_s'), 1)} | {_f(x.get('sut_mb_after_load'), 1)}→"
-                       f"{_f(x.get('sut_mb_after_run'), 1)} | {_f(r.get('oom_kills'))} |")
+                       f"{_f(x.get('sut_mb_after_run'), 1)} | {_f(x.get('write_amp_kb_per_post'), 2)} | "
+                       f"{_f(x.get('staleness_p50_s'))}/{_f(x.get('staleness_p90_s'))}/{_f(x.get('staleness_p99_s'))} | "
+                       f"{_f(r.get('oom_kills'))} |")
     if rep.get("rsi_train_proxy"):
         out.append("\nRSI (train-task proxy)\n| child | parent | q parent → child | A parent → child | α@0.8 | step $ |\n"
                    "|---|---|---|---|---|---|")

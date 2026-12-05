@@ -58,6 +58,7 @@ DEFAULT_PARAMS = {
 INT_PARAMS = {"n_users", "follow_min", "follow_max", "n_celebs", "celeb_post_permille",
               "history_per_user", "feed_n", "settle_users", "n_heavy"}
 DEFAULT_THRESHOLDS = {"G1_fresh_fraction": 0.98, "G5_error_rate": 0.001}
+STALENESS_WINDOWS_S = (0.1, 0.25, 0.5, 1, 2, 4, 8)  # [jeff] staleness-lag CDF points (report only)
 # Primes larger than any n_users we allow, so each is coprime with n_users and the id scramble
 # is a bijection. Which one is used depends on the seed.
 PRIMES = (1000003, 1000033, 1000037, 1000039, 1000081, 1000099, 1000117, 1000121)
@@ -307,6 +308,12 @@ def run_scenario(db, spec, params, scenario, index, perm_mult, heavy, logs):
     graded_run = grade(db, probe_rows, fresh_s, params["feed_n"])
     graded_settled = grade(db, settled_rows, 0, params["feed_n"])
     stats["probe"] = {**graded_run, "read_errors": probe_errors}
+    # [jeff] Staleness-lag CDF (report only, never gated): for each window w, the share of probes whose feed held
+    # every qualifying post older than w seconds. The freshness gate is one point of it (w = freshness_s).
+    stats["probe"]["staleness_cdf"] = {}
+    for w in STALENESS_WINDOWS_S:
+        g = graded_run if w == fresh_s else grade(db, probe_rows, w, params["feed_n"])
+        stats["probe"]["staleness_cdf"][str(w)] = round(g["fresh"] / g["n"], 4) if g["n"] else None
     stats["settled"] = {**graded_settled, "read_errors": settled_errors}
 
     th = {**DEFAULT_THRESHOLDS, **(spec.get("thresholds") or {})}

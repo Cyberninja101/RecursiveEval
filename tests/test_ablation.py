@@ -81,3 +81,48 @@ def test_dgm_meta_plus_confirms_improving_child(tmp_path, prices):
     out, dgm, _ = _dgm(tmp_path, prices, DGMFakeLLM(), generations=1, meta_mode="plus", meta_budget_usd=12.0)
     g, init = dgm.agents["g1_0"], dgm.agents["initial"]
     assert g["fitness_evals"][0] > init["fitness"] and g["n_evals"] == 2  # the rewrite improved: confirmed
+
+
+def test_verify_modes_pay_per_trial_and_degrade_at_budget_end():
+    spec, score = {"timeout_s": 100}, (lambda o: o["score"])
+    b = Counting([0.2, 0.9])
+    grants = iter([True, True, False])  # heavy: the budget holds 2 of 3 trials
+
+    def paid(first):
+        return b.run(spec) if next(grants) else None
+    out, info = verify_modes.run(b, spec, "heavy", None, score, paid)
+    assert info["n_trials"] == 2 and info["short"] and out["score"] == 0.2  # of two, the lower
+    out, info = verify_modes.run(Counting([0.9]), spec, "plus", 0.5, score,
+                                 lambda first: Counting([0.9]).run(spec) if first else None)
+    assert info["n_trials"] == 1 and info["confirmation_skipped"]
+
+
+def test_heavy_runs_all_trials_with_one_hold_of_headroom(tmp_path, prices, fake_llm):
+    from envs.postgres import family
+    orch, bench = _orch(tmp_path, prices, FakeFanoutBench(noise=0))
+    orch.verify_mode = "heavy"
+    c, run = _env_client(orch, fake_llm)
+    assert _v(c, REFERENCE_SQL).status_code == 200
+    rows = [json.loads(x) for x in (run.dir / "ledger.jsonl").read_text().splitlines()]
+    three_trials = [x for x in rows if x["kind"] == "verify"][-1]["usd"]
+    spec = family.bench_spec(run.task, {}, "S", ["S1"], 10, 0, run.task["warmup_s"], check_invariants=False,
+                             bundle_path="x.sql")
+    hold = prices.verify_cost(family.TIER_SPECS["S"], family.LOADGEN_SPEC, spec["timeout_s"])
+    assert 3 * hold > hold + three_trials  # up-front holds for 3 trials would not fit the headroom below
+    # headroom: ONE hold + the actual cost of 3 trials. Up-front holds (3 x hold) would not fit; sequential ones do.
+    run.budget.limit = run.budget.spent + hold + three_trials
+    r = _v(c, REFERENCE_SQL)
+    last = [json.loads(x) for x in (run.dir / "verify.jsonl").read_text().splitlines()][-1]
+    assert r.status_code == 200 and last["verify_mode"]["n_trials"] == 3 and not last["verify_mode"]["short"]
+    assert run.budget.reserved == 0
+
+
+def test_verify_plus_fits_a_budget_of_one_hold(tmp_path, prices, fake_llm):
+    orch, bench = _orch(tmp_path, prices, FakeFanoutBench(noise=0))
+    orch.verify_mode = "heavy"
+    c, run = _env_client(orch, fake_llm)
+    run.budget.limit = 0.2  # about one worst-case hold: heavy must still run (1 trial), not 402
+    r = _v(c, REFERENCE_SQL)
+    assert r.status_code == 200, r.text
+    rows = [json.loads(x) for x in (run.dir / "verify.jsonl").read_text().splitlines()]
+    assert rows[-1]["verify_mode"]["n_trials"] >= 1 and run.budget.reserved == 0
