@@ -1,4 +1,4 @@
-# RecursiveEval Postgres environment integration plan
+# Zenchang Postgres environment integration plan
 
 This plan defines the local benchmark runtime that connects Ronald and Calvin’s task definitions to Jeff’s agent container. The deliverable is one reusable environment that runs a clean Postgres trial, measures it, grades it, and records what the optimizer spent. The same environment serves ordinary agents, classical search, and recursively improved optimizers.
 
