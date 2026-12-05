@@ -6,6 +6,7 @@
 set -e
 TASK=$1; R=$2; shift 2
 cd "$(dirname $0)/.."
+export ALLOCBENCH_UPSTREAM_RPM=${ALLOCBENCH_UPSTREAM_RPM:-5}  # Vercel: qwen4-35b-a3b is capped at 5 req/min per account
 mkdir -p $R
 if [[ ! -f $R/_calibration/$TASK.json && ! -f $R/../_calibration/$TASK.json ]]; then
   echo "calibrate $TASK start $(date)" >> $R/pipeline.log
