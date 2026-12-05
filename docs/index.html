@@ -159,7 +159,7 @@ footer .px { font-size: 10px; line-height: 2; }
 .tile { background: var(--surface); box-shadow: 0 0 0 3px var(--line), 6px 6px 0 #000; padding: 16px; }
 .tile .n { font-family: var(--px); font-size: 22px; color: var(--neon-yellow); margin: 4px 0 12px; line-height: 1.4; }
 .tile p { margin: 0; color: var(--text-2); font-size: 20px; }
-.srow { display: grid; grid-template-columns: 150px 1fr 200px; gap: 12px; align-items: center; margin-bottom: 2px; }
+.srow { display: grid; grid-template-columns: 150px 1fr 240px; gap: 12px; align-items: center; margin-bottom: 2px; }
 .snote { margin: 0 0 12px 162px; max-width: none; }
 #gate-table td:first-child { white-space: normal; min-width: 200px; }
 .strack { position: relative; height: 26px; background: var(--surface-2); }
@@ -311,7 +311,7 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
       el.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
     });
   }
-  function stClass(s) { return s === 'evaluated' ? 'ok' : (s === 'in progress' ? 'run' : 'bad'); }
+  function stClass(s) { return s === 'evaluated' ? 'ok' : (s === 'in progress' ? 'run' : ''); }
 
   function renderScores() {
     var html = '';

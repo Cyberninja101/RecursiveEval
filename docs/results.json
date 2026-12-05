@@ -44,7 +44,7 @@
    "kind": "Knob tuning",
    "about": "Choose a tier and Postgres settings for an OLTP workload so it meets a p99 latency cap at the lowest infrastructure cost.",
    "state": "RUNNING",
-   "detail": "Generation 2 child evaluating at time of update"
+   "detail": "Seed and generation 1 evaluated. Generation 2 underway."
   },
   {
    "id": "PGD-TENANT-01",
@@ -79,7 +79,7 @@
     {
      "gen": 1,
      "agent": "g1_0",
-     "status": "crashed",
+     "status": "rejected by eval",
      "hidden_score": 0.0,
      "q": null,
      "tier": null,
@@ -88,12 +88,12 @@
      "llm_calls": 1,
      "verifies": 0,
      "submits": 0,
-     "note": "Crashed on its own rewritten code (AttributeError)."
+     "note": "Its rewritten code failed at runtime (AttributeError), so the eval kept the parent."
     },
     {
      "gen": 2,
      "agent": "g2_0",
-     "status": "no submit",
+     "status": "rejected by eval",
      "hidden_score": 0.0,
      "q": null,
      "tier": null,
@@ -103,7 +103,7 @@
      "verifies": 12,
      "submits": 0,
      "self_reported": 0.977,
-     "note": "Measured a 0.977 tier-S candidate in its own dev runs but never submitted it."
+     "note": "Measured a 0.977 tier-S candidate in its own dev runs but never submitted it, so the eval kept the parent."
     }
    ]
   },
@@ -112,7 +112,7 @@
    "state": "running",
    "meta_spent_usd": null,
    "calibration": "E_default 5,672,858; no reference config, so q is not defined",
-   "summary": "The seed agent reaches the top score of 1.000 on the cheapest tier.",
+   "summary": "The seed agent reaches the top score of 1.000 on the cheapest tier. Generation 2 is underway.",
    "agents": [
     {
      "gen": 0,
@@ -131,7 +131,7 @@
     {
      "gen": 1,
      "agent": "g1_0",
-     "status": "crashed",
+     "status": "rejected by eval",
      "hidden_score": 0.0,
      "q": null,
      "tier": null,
@@ -140,22 +140,7 @@
      "llm_calls": 0,
      "verifies": 0,
      "submits": 0,
-     "note": "Crashed on its own rewritten code (TypeError)."
-    },
-    {
-     "gen": 2,
-     "agent": "g2_0",
-     "status": "in progress",
-     "hidden_score": 0.249,
-     "partial": true,
-     "q": null,
-     "tier": "L",
-     "think_usd": null,
-     "verify_usd": null,
-     "llm_calls": null,
-     "verifies": null,
-     "submits": null,
-     "note": "First child to submit. First hidden submission on tier L passed its gates. Still running."
+     "note": "Its rewritten code failed at runtime (TypeError), so the eval kept the parent."
     }
    ]
   }
