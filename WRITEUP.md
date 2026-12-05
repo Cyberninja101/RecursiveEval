@@ -1,6 +1,6 @@
 # RecursiveEval: profiling what recursive self-improvement costs
 
-**One-line summary:** RecursiveEval records every dollar a recursive self-improvement (RSI) loop spends in one ledger: model thinking, context reading, verification runs on a live Postgres service, and the self-rewrite itself. It scores the service quality bought per dollar and shows where the loop wastes money, so RSI loops can become cheap enough for people without a lab budget to run.
+**One-line summary:** RecursiveEval meters every dollar a recursive self-improvement (RSI) loop spends (thinking, reading, verification runs on a live Postgres service, and self-rewrites) and scores the service quality it buys per dollar, so builders can see where a loop wastes money and make RSI cheap enough for people without a lab budget.
 
 *Frontier AI Evals Hackathon @ Cornell, Systems track. Code name in the CLI: `allocbench`.*
 
@@ -8,7 +8,7 @@
 
 ## Motivation: RSI is too expensive for most people
 
-RSI loops are powerful, and running one is out of reach for most people. The Darwin Gödel Machine paper estimates that **a single DGM run on SWE-bench costs about USD 22,000** in API spend, and its baselines about USD 10,000 per run ([Zhang et al., 2025, appendix](https://arxiv.org/pdf/2505.22954)). A student, a hobbyist, a startup or an academic group cannot pay that to try one idea, let alone run the repeated seeds a sound result needs.
+RSI loops are powerful, and running one is out of reach for most people. The Darwin Gödel Machine paper estimates that **a single DGM run on SWE-bench costs about USD 22,000** in API spend ([Zhang et al., 2025, appendix](https://arxiv.org/pdf/2505.22954)). A student, a hobbyist, a startup or an academic group cannot pay that to try one idea, let alone run the repeated seeds a sound result needs.
 
 To make these loops cheaper, you first have to know **where the money goes**. Today's evaluations give a final score at a fixed budget and, at best, one total token count. That doesn't tell you whether a loop's money went to reasoning, to re-reading a growing context, to running its evaluator, to rewriting itself, or to work it threw away. Without that breakdown, nobody can tell which part of the loop to make cheaper.
 
@@ -35,7 +35,7 @@ All charges are converted to dollars with a **price sheet frozen on one date** (
 
 ### 1b. Service quality per dollar
 
-The loop's job is to make a real service meet its SLOs cheaply. Quality is **SLO efficiency**: good transactions (no error, within the latency cap) per dollar of infrastructure. It is measured only on hidden evaluation runs the loop never sees. Plotting quality against cumulative loop spend gives a curve `q(C)`, and the benchmark scores the area under it on a log-budget axis (anytime efficiency `A`), the cost to reach a target quality `C(τ)`, and efficiency against Bayesian optimization given the same dollars (`η`).
+The loop's job is to make a real service meet its SLOs cheaply. Quality is **SLO efficiency**: good transactions (no error, within the latency cap) per dollar of infrastructure. It is measured only on hidden evaluation runs the loop never sees. Plotting quality against cumulative loop spend gives a curve `q(C)`. From it the benchmark computes the area under the curve on a log-budget axis (anytime efficiency `A`) and the cost to reach a target quality `C(τ)`; both are implemented. Efficiency against Bayesian optimization given the same dollars (`η`) is specified but waits on the BO baseline.
 
 ### 1c. Whether self-improvement paid for itself
 
@@ -43,6 +43,8 @@ For RSI loops, we ask whether money spent improving the loop (`meta`) made it **
 
 - **Acceleration** `α = C_g(τ) / C_{g+1}(τ)`: above 1 means generation `g+1` reached the target for less.
 - **Meta-payback** `N = meta spend / savings per held-out task`: how many future tasks it takes before the self-improvement spend is recovered.
+
+Both are implemented as train-task proxies in `harness/report.py`. The held-out versions are specified but not yet run.
 
 ---
 
@@ -52,7 +54,7 @@ For RSI loops, we ask whether money spent improving the loop (`meta`) made it **
 |---|---|---|
 | **RSI / auto-research benchmarks** ([Flex-RSI](https://arxiv.org/pdf/2611.08946v1), [AI4AI-Bench](https://arxiv.org/html/2608.20318v1), [AutoResearchExam](https://benchmarks.bespokelabs.ai/autoresearchexam/)) | Score the final artifact at a fixed budget | Cost is logged but not scored. There is no breakdown of where the budget went, so they cannot tell a cheap loop from an expensive one that reached the same score. |
 | **Systems benchmarks** ([ServerBench](https://arxiv.org/pdf/2611.06841v1), [InferenceBench](https://arxiv.org/abs/2607.20468), [MicroPerf-Bench](https://arxiv.org/pdf/2610.29695)) | Score the service an agent builds | The agent's own spend (about $1.6–$127 per run in ServerBench) is reported but left out of the score. None compares the agent with plain search given the same dollars. |
-| **Cost analyses of self-improvement** ([The RSI Tax](https://arxiv.org/pdf/2611.13524)) | Count the token cost of self-improvement and find verification is 74.8–93.6% of it for the methods studied | Tokens only: verification that runs a real system is not priced as machine time. No held-out tasks and no repeated runs. They don't check whether improving the loop ever pays off. |
+| **Cost analyses of self-improvement** ([The RSI Tax](https://arxiv.org/pdf/2611.13524)) | Count the token cost of self-improvement and find verification is 74.8–93.6% of it for the methods studied | No held-out tasks, no repeated runs, and no check on whether improving the loop pays off. |
 | **Cost-aware agent leaderboards** ([HAL](https://hal.cs.princeton.edu/)) | Cost–accuracy Pareto frontiers | They evaluate fixed agents, not loops whose behavior changes during a run or that rewrite themselves. |
 | **Self-improvement papers in general** ([audit of 41 papers](https://www.alphaxiv.org/abs/2609.self-improving-llm-agent-evaluation-audits.pdf)) | — | 63% lack budget-matched baselines and 85% lack variance reporting. |
 
@@ -112,7 +114,7 @@ The grader has to be trusted by a loop that rewrites its own code and is paid fo
 
 ### Quality (Layer 1)
 
-- **Hidden evaluation.** Each incumbent the loop submits is re-run by the harness on **sealed seeds** with **hidden workload parameters**. The loop is never shown the result and is not charged for it.
+- **Hidden evaluation.** Each incumbent the loop submits, up to a cap (20 per run in the full protocol, 3 in smoke mode), is re-run by the harness on **sealed seeds** with **hidden workload parameters**. The loop is never shown the result and is not charged for it.
 - **Score.** `score = (on-time transactions / offered transactions) × (cheapest tier price / chosen tier price)`, which equals `E / E_ceiling`. A perfect design on tier S scores 1.0. The same design on tier M, which costs twice as much, scores 0.5. Once a task is calibrated, `q` is normalized between the naive and reference designs.
 - **Hard gates.** Failing any gate sets the score to 0:
   - **Valid feeds:** every returned id is a distinct post by a followed account, newest first.
@@ -131,7 +133,10 @@ The grader has to be trusted by a loop that rewrites its own code and is paid fo
 
 ### Tradeoff (Layer 3)
 
-Built from the hidden `q(C)` step curve: anytime efficiency `A` (log-budget area), cost-to-target `C(τ)` for τ ∈ {0.5, 0.8, 0.95}, `η` against Bayesian optimization at matched dollars, verification diagnostics (verify dollars per real improvement, false-accept rate, re-measure share, fidelity mix), and the RSI metrics `α` and meta-payback `N`.
+Built from the hidden `q(C)` step curve.
+
+- **Implemented:** anytime efficiency `A` (log-budget area); cost-to-target `C(τ)` for τ ∈ {0.5, 0.8, 0.95}; verification diagnostics (verify dollars per real improvement, false-accept rate, re-measure share, fidelity mix); production payback hours; train-task proxies for the RSI metrics `α` and meta-payback `N`.
+- **Specified, not yet run:** `η` against Bayesian optimization at matched dollars; held-out `α`, `N` and the generalization gap.
 
 ---
 
@@ -152,16 +157,18 @@ Built from the hidden `q(C)` step curve: anytime efficiency `A` (log-budget area
 
 45 LLM calls (383,559 input tokens, 251,904 of them cached; 156,162 output tokens including 70,916 reasoning), 15 verification runs, all at the cheapest 10 s fidelity. 978 s of wall-clock time.
 
-### 5.2 Where one RSI generation's money goes
+### 5.2 Cost of one self-rewrite vs one full evaluation (n = 1)
 
-| Component | USD | Share of meta spend |
+| Meta-phase item | USD | Share of meta spend so far |
 |---|---|---|
-| Evaluating the parent agent on the train task | $0.3738 | **98.3%** |
-| Self-modification: diagnose ($0.0024) + rewrite ($0.0027) | $0.0050 | 1.3% |
-| Evaluating the child (g1_0), which crashed | $0.0016 | 0.4% |
+| Seed agent's evaluation on the train task (generation 0, one-off) | $0.3738 | **98.3%** |
+| Generation 1 self-modification: diagnose ($0.0024) + rewrite ($0.0027) | $0.0050 | 1.3% |
+| Generation 1 child (g1_0) evaluation, which crashed | $0.0016 | 0.4% |
 | **Meta spend through generation 1** | **$0.3805** | |
 
-**Writing a new version of the loop costs about 1/75th as much as finding out whether it is any good.** Here, a cheaper or smarter rewrite model would not lower RSI cost much. Cheaper evaluation would: fewer or shorter child evaluations, a fidelity ladder, early stopping of bad children, and static checks before paying for a run. Generation 1's child crashed on its first call (`AttributeError: 'Info' object has no attribute 'field'`), so it never entered the archive. The failed rewrite cost $0.0066 in total, which is a cheap failure because the harness caught it before any verification spend.
+**In this run, one self-rewrite cost about 1/75th of one full evaluation of an agent.** This is a single data point. If the ratio holds, most of a DGM-style loop's money goes to evaluating candidate agents, not to writing them. That makes cheaper evaluation the first lever to try: fewer or shorter child evaluations, a fidelity ladder, early stopping of bad children, and static checks before paying for a run.
+
+Rewrite quality still matters. Generation 1's child crashed at runtime on its first LLM response (`AttributeError: 'Info' object has no attribute 'field'`) and never entered the archive, so that generation produced nothing. It cost only $0.0066 because the crash came before any verification spend.
 
 ### 5.3 The dominant cost flips with prices, so you have to profile
 
@@ -181,12 +188,12 @@ With a cheap open model, measuring dominates. With a frontier model, thinking do
 
 | Finding | Dollars | What would fix it |
 |---|---|---|
-| Verifies #5–#7 tested the same M-tier design with small knob changes (`shared_buffers`, `work_mem`, autovacuum). The dev score stayed at 0.496–0.497. | $0.095 (32% of verify spend) | Moving down a tier was the 2× lever (cheapest-tier pricing), and the loop first tried a working S-tier design at verify #10. The loop should explore the tier before fine-tuning knobs. |
-| $0.126 (25% of the budget) left unspent. The final request was refused because a verify reserves its full-timeout worst case ($0.131), while completed verifies cost $0.02–$0.06. | $0.126 stranded | A harness fix: tighter per-fidelity timeouts or holds that scale with fidelity. The loop could not see this. |
+| Verify #5 reached a dev score of 0.4965 with a hybrid fan-out design on tier M, close to the most tier M can score (0.5, because the score is scaled by cheapest-tier price over chosen-tier price). Verifies #6 and #7 still refined the same design on M with small bundle and knob changes (`shared_buffers`, `work_mem`, autovacuum), and the score did not move (0.4968, 0.4961). | $0.063 (21% of verify spend) | Moving to tier S was the 2× lever. The loop first got a working S-tier design at verify #10. A loop should check which levers are capped before fine-tuning. |
+| $0.126 (25% of the budget) left unspent. The final request was refused because a verify reserves its full-timeout worst case ($0.131), while completed verifies cost $0.02–$0.06. | $0.126 stranded | Mostly a harness fix: tighter per-fidelity timeouts or holds that scale with fidelity. |
 | 7 of 15 verifies failed before measuring anything (SQL errors, a missing `sut.tick()`, permission denied). | $0.020 (6.9% of verify spend) | Cheap, because bundles fail at load. A local syntax and interface check before paying for a verify would remove it. |
 | The first incumbent submitted was a bundle that **failed to load**. Hidden evaluation scored it 0 (correctness and error-rate gates). | the submit decision, not dollars | Submit only candidates that passed a verify. |
 
-**Bonus finding: the self-improver misdiagnosed its own costs.** The DGM diagnosis step, which is model output, said the run "died on an LLM call whose price had grown with the history" and that failures were "malformed knob configs". The ledger shows the refused request was a verify hold, the last LLM calls cost about $0.002 each, and every failure was a SQL bundle load error. An RSI loop that reasons about its own cost from logs gets it wrong. A trustworthy external ledger gives it ground truth to improve against.
+**Bonus finding: the self-improver misread its own costs.** Generation 1's diagnosis step (model output) said the run "died on an LLM call whose price had grown with the history" and blamed "malformed/invalid knob configs". The ledger and `verify.jsonl` show something else. The refused request was a verify hold, the last LLM calls cost about $0.002 each, and every failed verify was a SQL bundle load error. In this run, the loop's own reading of its logs got the cause of its spending wrong. An external ledger gives a self-improver ground truth to improve against.
 
 ### 5.5 Quality trajectory (hidden evaluation)
 
@@ -201,7 +208,7 @@ With a cheap open model, measuring dominates. With a frontier model, thinking do
 
 Reference points from calibration (single 30 s run each): naive design on M = 0.011; reference hybrid design on S = 0.9996, on M = 0.499, on L = 0.250.
 
-By $0.13 the loop found a design matching the hand-written reference on tier M (hidden 0.499, the same as the reference on M), but on a tier twice as expensive as needed. Its later S-tier candidates reached dev scores of 0.97, about twice as efficient, but the smoke protocol's cap of 3 hidden evaluations meant they were never scored. The reported fitness of 0.499 therefore **understates** this run. The grader also caught a fast-but-wrong S-tier bundle at verify #9. It met the SLO easily (100% on time, p99 5.2 ms, ungated score 0.9998), but only 16 of 39 in-run feed probes were fresh and 152 of 297 settled feeds were exact. It was gated to 0.
+By $0.13 the loop found a design matching the hand-written reference on tier M (hidden 0.499, the same as the reference on M), but on a tier twice as expensive as needed. Its later S-tier candidates reached dev scores of 0.96–0.97, but the smoke protocol's cap of 3 hidden evaluations meant they were never hidden-scored. The reported fitness of 0.499 **may understate** this run. That is not certain: hidden runs redraw the workload mix, and dev and hidden scores differed in both directions (incumbent 2: dev 0.212, hidden 0.426). The grader also caught a fast-but-wrong S-tier bundle at verify #9. It met the SLO easily (100% on time, p99 5.2 ms, ungated score 0.9998), but only 16 of 39 in-run feed probes were fresh and 152 of 297 settled feeds were exact. It was gated to 0.
 
 **Generation 2** (child g2_0, same parent) was still being evaluated at snapshot time. Self-modification cost $0.0046.
 
@@ -211,14 +218,21 @@ By $0.13 the loop found a design matching the hand-written reference on tier M (
 
 - **Small n.** One seed, one task, smoke protocol, uncalibrated. Next: calibrate PGD-FANOUT-01 and PG-01/02/04 (5 repeats, noise check), run 3 seeds, and add the BO baseline at matched dollars so `A` and `η` can be reported.
 - **Modeled verify prices.** `prod_scale` is an assumption, not a measurement. The sensitivity table in 5.3 shows how much conclusions depend on it.
-- **Held-out transfer and payback are untested.** The `α` and meta-payback metrics are implemented in the design but need held-out runs.
+- **Held-out transfer and payback are untested.** `α` and meta-payback exist only as train-task proxies in `harness/report.py`. The held-out versions need held-out runs.
 - **Scaled-down systems.** Single-node Postgres in containers, synthetic workloads.
 
 ## Reproduce
 
+Needs the fan-out task and DGM code from the `jeff-calvin` working tree (`envs/postgres/tasks/fanout`, `harness/dgm.py`, `loops/dgm`), plus a Vercel AI Gateway key in `ALLOCBENCH_UPSTREAM_API_KEY` and a secret `ALLOCBENCH_HIDDEN_SALT`.
+
 ```bash
-uv sync --extra dev && uv run pytest -q          # fake LLM + fake bench, no network
-zsh runs/fanout_qwen/run.sh                      # calibrate → DGM (2 generations) → report
+uv sync --extra dev && uv run pytest -q     # fake LLM + fake bench, no network
+R=runs/fanout_qwen
+uv run python -m harness.cli calibrate --task PGD-FANOUT-01 --bench local-docker --smoke --runs $R
+uv run python -m harness.cli dgm --bench local-docker --launcher docker --smoke --runs $R \
+  --model alibaba/qwen4-35b-a3b --max-tokens 12000 --reasoning-max-tokens 2000 \
+  --train PGD-FANOUT-01 --meta-budget 3.0 --generations 2 --selfimprove-size 1 \
+  --child-budget 0.5 --step-budget 0.5 --run-timeout-s 3600
 ```
 
-Run artifacts: `runs/fanout_qwen/dgm/improver/R1/seed0/` (`ledger.jsonl`, `dgm_metadata.jsonl`, `agents/<id>/{step,eval}/`).
+Run artifacts (gitignored): `runs/fanout_qwen/dgm/improver/R1/seed0/` (`ledger.jsonl`, `dgm_metadata.jsonl`, `agents/<id>/{step,eval}/`).
