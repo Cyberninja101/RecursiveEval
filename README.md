@@ -7,6 +7,27 @@
 
 Frontier AI Evals Hackathon @ Cornell, Systems track.
 
+## How it works
+
+RecursiveEval measures how much an optimizer spends to make Postgres meet its service-level objectives (SLOs). For PG-02, the CLI starts a run with steady traffic, a burst, and a fixed tuning budget. The optimizer tries configurations on public tests, and the harness tracks model tokens and test time. A hidden grader checks the submitted configuration, and the report shows service quality against tuning spend.
+
+```mermaid
+flowchart TD
+    CLI["Team starts a run from the CLI"] --> H["Harness loads PG-02, targets, and budget"]
+    H --> O["Optimizer picks a Postgres config<br/>LLM agent or random search"]
+
+    O -->|Try a config| D["Public load test<br/>Postgres + pgbench"]
+    D -->|Return results| O
+
+    O -->|Submit its best config| G["Hidden grader<br/>Replay steady traffic and a burst"]
+    G -->|Service quality and SLO pass/fail| R["HTML report<br/>Quality vs. tuning spend"]
+    L["Cost ledger<br/>Model tokens + public test time"] --> R
+    O -. Model calls .-> L
+    D -. Test time .-> L
+```
+
+The recursive experiment revises the optimizer itself and tests whether the new version reaches the same service targets for less on a workload it never trained on.
+
 ---
 
 ## TL;DR
