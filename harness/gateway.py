@@ -22,6 +22,7 @@ from harness.env_service import GateError
 from harness.ledger import BudgetExhausted, new_id
 from harness.orchestrator import Orchestrator, RunClosed, RunState
 from harness.prices import UnpricedModel
+from harness.ratelimit import limiter_from_env, post_limited
 
 PER_MESSAGE_OVERHEAD_TOKENS = 8
 REQUEST_OVERHEAD_TOKENS = 64
@@ -48,6 +49,7 @@ def worst_case_input_tokens(body: dict) -> int:
 def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
     app = FastAPI(title="allocbench-gateway")
     prices = orch.prices
+    limiter = limiter_from_env()
 
     @app.exception_handler(RunClosed)
     def run_closed(request, exc):
@@ -110,8 +112,8 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
         except BudgetExhausted as e:
             return oai_error(402, str(e), "budget_exhausted")
         call_id, t0 = new_id("llm"), time.time()
-        try:
-            r = upstream.post("/chat/completions", json=body)
+        try:  # provider RPM caps are waited out here (host-wide), never surfaced to the loop as errors
+            r, rate_wait_s = post_limited(upstream, body, limiter)
         except httpx.HTTPError as e:
             res.release()
             return oai_error(502, f"upstream error: {type(e).__name__}: {e}", "upstream_error")
@@ -133,8 +135,9 @@ def create_app(orch: Orchestrator, upstream: httpx.Client) -> FastAPI:
             reasoning = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
             read_usd, think_usd = prices.llm_cost(model, in_tok, cached, out_tok)
         overrun = res.settle(read_usd + think_usd)
-        common = {"call_id": call_id, "model": model, "purpose": x_purpose, "latency_s": time.time() - t0,
-                  "usage_missing": missing}
+        common = {"call_id": call_id, "model": model, "purpose": x_purpose,
+                  "latency_s": time.time() - t0 - rate_wait_s, "usage_missing": missing,
+                  **({"rate_wait_s": round(rate_wait_s, 2)} if rate_wait_s else {})}
         if overrun > 0:
             common["overrun_usd"] = overrun
         run.ledger.append("read", read_usd, in_tok, "tokens", cached_tokens=cached, **common)

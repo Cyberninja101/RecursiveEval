@@ -54,7 +54,7 @@ class Harness:
         import openai
 
         return openai.OpenAI(base_url=self.base_url + "/v1", api_key=self.key,
-                             max_retries=kw.pop("max_retries", 2), timeout=kw.pop("timeout", 600), **kw)
+                             max_retries=kw.pop("max_retries", 2), timeout=kw.pop("timeout", 3600), **kw)
 
 
 class Env:
