@@ -20,7 +20,7 @@ browser blocks the page from loading `results.json`.
 Edit `results.json` by hand. Everything in it must be measured: do not add placeholder numbers.
 
 - `meta.status`: text of the yellow banner at the top. Delete the field to hide the banner.
-- `meta.caveats`, `meta.not_measured`, `meta.setup`: the lists in the last section.
+- `meta.next`, `meta.caveats`, `meta.setup`: the lists in the last section.
 - `dgm`: one entry per task run, with one row per agent (seed and children). Set
   `"partial": true` on a score from a run that is still in progress, and `self_reported` on an
   agent whose own dev measurement differs from its hidden score.

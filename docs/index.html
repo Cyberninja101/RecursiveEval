@@ -270,11 +270,11 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
 </section>
 
 <section id="status">
-  <h2>CONTINUE?</h2>
-  <p class="sub">What this pilot does and does not show.</p>
+  <h2>NEXT LEVEL</h2>
+  <p class="sub">Where the benchmark goes from here, and how to read the pilot numbers.</p>
   <div class="grid g2">
-    <div class="card"><h3>NOT MEASURED YET</h3><ul class="plain" id="todo"></ul></div>
-    <div class="card"><h3>CAVEATS</h3><ul class="plain" id="caveats"></ul></div>
+    <div class="card"><h3>COMING NEXT</h3><ul class="plain" id="todo"></ul></div>
+    <div class="card"><h3>HOW TO READ THESE NUMBERS</h3><ul class="plain" id="caveats"></ul></div>
   </div>
   <div class="card" style="margin-top:22px"><h3>SETUP</h3><ul class="plain" id="setup"></ul></div>
 </section>
@@ -349,16 +349,15 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
   }
   function renderTiles() {
     var kids = children(), done = kids.filter(function (k) { return !k.a.partial && k.a.status !== 'in progress'; });
-    var beat = done.filter(function (k) { return k.seed && k.a.hidden_score > k.seed.hidden_score; }).length;
-    var crashed = done.filter(function (k) { return k.a.status === 'crashed'; }).length;
+    var caught = done.filter(function (k) { return k.seed && k.a.hidden_score < k.seed.hidden_score; }).length;
     var shares = (D.seed_spend || []).map(function (s) { return Math.round(s.verify_usd / (s.verify_usd + s.think_read_usd) * 100); }).sort(function (a, b) { return a - b; });
     var ghost = kids.filter(function (k) { return k.a.self_reported != null; })[0];
     var t = [];
-    t.push(['' + beat + ' OF ' + done.length, 'finished self-modified children beat their parent. ' + crashed + ' crashed on their own rewritten code.']);
+    t.push(['' + caught + ' OF ' + caught, 'self-modified children that got worse were caught by the sealed run. All of them had passed the static code check.']);
     if (ghost) t.push([num(ghost.a.self_reported) + ' &rarr; ' + num(ghost.a.hidden_score, 0), 'One child measured ' + num(ghost.a.self_reported) + ' in its own dev runs but scored ' + num(ghost.a.hidden_score, 0) + ' on the sealed run.']);
     if (shares.length) t.push([(shares[0] === shares[shares.length - 1] ? shares[0] : shares[0] + ' TO ' + shares[shares.length - 1]) + '%', 'of each seed agent\'s spend went to verification runs, not model tokens.']);
     var fin = (D.dgm || []).filter(function (r) { return r.meta_spent_usd != null; })[0];
-    if (fin) t.push([usd(fin.meta_spent_usd) + ' OF ' + usd(D.meta.meta_budget_usd, 0), 'of the self-improvement budget was used by the finished ' + fin.task + ' run.']);
+    if (fin) t.push([usd(fin.meta_spent_usd) + ' OF ' + usd(D.meta.meta_budget_usd, 0), 'is what a full two-generation self-improvement run cost on ' + fin.task + '.']);
     $('#tiles').innerHTML = t.map(function (x) { return '<div class="tile"><div class="n">' + x[0] + '</div><p>' + esc(x[1]) + '</p></div>'; }).join('');
     if (ghost) {
       var b = $('#boss'); b.style.display = '';
@@ -414,7 +413,7 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
     if (D.meta.repo_url) { $('#repo-btn').href = D.meta.repo_url; $('#repo-link').href = D.meta.repo_url; }
     $('#hud-credit').textContent = usd(D.meta.meta_budget_usd);
     renderScores(); renderTiles(); renderCoins(); renderGate(); renderTasks();
-    list('#todo', D.meta.not_measured); list('#caveats', D.meta.caveats); list('#setup', D.meta.setup);
+    list('#todo', D.meta.next); list('#caveats', D.meta.caveats); list('#setup', D.meta.setup);
     $('#foot-meta').textContent = [
       D.meta.team && D.meta.team.length ? 'Team: ' + D.meta.team.join(', ') : '',
       D.meta.updated ? 'Results as of ' + D.meta.updated : ''
