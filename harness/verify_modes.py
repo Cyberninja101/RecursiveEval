@@ -12,8 +12,6 @@ added to the harness ledger and verify log.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-
 MODES = {
     "current": {"repeats": 1, "confirm_improvements": False},
     "plus": {"repeats": 1, "confirm_improvements": True},
@@ -34,25 +32,37 @@ def _safe(bench, spec):
                 "machine_seconds": spec["timeout_s"]}
 
 
-def run(bench, spec: dict, mode: str, best_so_far: float | None, score_of) -> tuple[dict, dict]:
-    """-> (chosen run output, info). info["machine_seconds"] is the total over all trials (what gets charged)."""
+def run(bench, spec: dict, mode: str, best_so_far: float | None, score_of, paid_trial=None) -> tuple[dict, dict]:
+    """-> (chosen run output, info). info["trial_machine_seconds"][i] is what trial i cost.
+
+    paid_trial(first) runs ONE trial and charges it (reserve one worst-case hold -> run -> settle the actual cost),
+    returning its output, or None when the budget cannot hold another trial (first=True raises instead: 402).
+    Trials run one after another, so a mode never needs more than one trial's worst-case hold of headroom: heavy
+    pays for all 3 trials while ~3 actual trial costs remain, and only the last verify of a run can come up short.
+    Without paid_trial (unit tests): trials just run."""
     m = MODES[mode]
-    n = m["repeats"]
-    if n == 1:
-        outs = [_safe(bench, spec)]
-    else:
-        with ThreadPoolExecutor(max_workers=n) as ex:
-            outs = list(ex.map(lambda _: _safe(bench, spec), range(n)))
+    trial = paid_trial or (lambda first=False: _safe(bench, spec))
+    outs = [trial(True)]
+    while len(outs) < m["repeats"]:
+        o = trial(False)
+        if o is None:
+            break
+        outs.append(o)
     scores = [score_of(o) for o in outs]
-    if n > 1:
-        chosen = sorted(range(n), key=lambda i: scores[i])[n // 2]
+    confirmed = None
+    if len(outs) > 1:
+        chosen = sorted(range(len(outs)), key=lambda i: scores[i])[(len(outs) - 1) // 2]  # median; of 2, the lower
     else:
         chosen = 0
         if m["confirm_improvements"] and scores[0] > (best_so_far if best_so_far is not None else 0.0) \
                 and outs[0].get("status") not in ("infra_error",):
-            outs.append(_safe(bench, spec))
-            scores.append(score_of(outs[-1]))
-            chosen = min(range(2), key=lambda i: scores[i])
+            o = trial(False)
+            confirmed = o is not None
+            if o is not None:
+                outs.append(o)
+                scores.append(score_of(o))
+                chosen = min(range(2), key=lambda i: scores[i])
     ms = [min(float(o.get("machine_seconds", spec["timeout_s"])), spec["timeout_s"]) for o in outs]
     return outs[chosen], {"verify_mode": mode, "n_trials": len(outs), "trial_scores": scores,
-                          "trial_machine_seconds": ms, "machine_seconds": sum(ms), "chosen": chosen}
+                          "trial_machine_seconds": ms, "machine_seconds": sum(ms), "chosen": chosen,
+                          "short": len(outs) < m["repeats"], "confirmation_skipped": confirmed is False}

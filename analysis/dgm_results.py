@@ -136,7 +136,8 @@ def render_task(label: str, root: Path) -> list[str]:
     for g in sorted(gens):
         for m in sorted(gens[g], key=lambda m: m["agent_id"]):
             ev = task_eval(m, cal, d / "agents")
-            status = m.get("status") or ("evaluating" if m.get("step_status") else "self-improving")
+            status = m.get("status") or ("evaluating" if m.get("step_status") or m["agent_id"] == "initial"
+                                         else "self-improving")
             if m.get("problems"):
                 status += f" ({'; '.join(m['problems'])[:80]})"
             if not ev:

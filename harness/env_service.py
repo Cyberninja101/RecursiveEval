@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from envs.postgres import family
 from harness import trial, verify_modes
-from harness.ledger import JsonlLog, new_id
+from harness.ledger import BudgetExhausted, JsonlLog, new_id
 
 if TYPE_CHECKING:
     from harness.orchestrator import RunState
@@ -73,16 +73,31 @@ class EnvService:
         spec = family.bench_spec(task, norm, tier, scenarios, fidelity_s, self._dev_seed(),
                                  task["warmup_s"], check_invariants=False, edits=edits, bundle_path=bundle_path)
         tier_spec = family.TIER_SPECS[tier]
-        hold = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, spec["timeout_s"]) \
-            * verify_modes.max_trials(self.verify_mode)
-        res = self.run.budget.reserve(hold)  # BudgetExhausted -> 402
+        hold = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, spec["timeout_s"])
+
+        def paid_trial(first: bool):
+            """One trial, charged: hold its worst case, run, settle the actual (verify_modes may call this again)."""
+            try:
+                h = self.run.budget.reserve(hold)
+            except BudgetExhausted:
+                if first:
+                    raise  # -> 402, nothing ran
+                return None
+            try:
+                o = verify_modes._safe(self.bench, spec)
+            except BaseException:
+                h.settle(hold)  # unknown duration: charge the full hold, never under-meter
+                raise
+            h.settle(self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC,
+                                             min(float(o.get("machine_seconds", spec["timeout_s"])), spec["timeout_s"])))
+            return o
+
         verify_id = new_id("ver")
         t0 = time.time()
         out, vm = verify_modes.run(self.bench, spec, self.verify_mode, self._best_score,
-                                   lambda o: self._view_score(o, tier, scenarios))
-        machine_s = vm["machine_seconds"]  # all trials of this verify (unknown duration -> full timeout each)
+                                   lambda o: self._view_score(o, tier, scenarios), paid_trial)
+        machine_s = vm["machine_seconds"]  # all trials of this verify (each already charged in paid_trial)
         usd = self.prices.verify_cost(tier_spec, family.LOADGEN_SPEC, machine_s)
-        res.settle(usd)
         results = {sid: {**st, "E_dev": family.efficiency(st, tier, self.prices),
                          "score": family.norm_score(st, tier, task, self.prices)}
                    for sid, st in out.get("scenarios", {}).items()}
@@ -106,7 +121,8 @@ class EnvService:
             "fidelity_s": fidelity_s, "ok": out.get("ok", False), "results": results,
             "errors": out.get("errors", [])[:5], "machine_seconds": machine_s, "usd": usd,
             "spent_after": self.run.budget.spent, "edits": edits, "bundle_sha": bsha,
-            "verify_mode": {k: vm[k] for k in ("verify_mode", "n_trials", "trial_scores", "trial_machine_seconds")},
+            "verify_mode": {k: vm[k] for k in ("verify_mode", "n_trials", "trial_scores", "trial_machine_seconds",
+                                               "confirmation_skipped", "short")},
             "default_bundle": bundle_sql is None and policy_py is None and bsha is not None,
             "view": {k: resp.get(k) for k in ("status", "score", "passed", "gates_failed", "slos_failed", "summary")},
             **({"trials": out["trials"]} if "trials" in out else {}),  # harness-only: full trial results
