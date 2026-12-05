@@ -55,15 +55,6 @@ code { font-family: var(--vt); color: var(--neon-green); }
 section { padding: 56px 0 24px; }
 .sub { color: var(--text-2); margin-bottom: 22px; }
 
-/* sample banner */
-#sample-banner {
-  display: none; background: var(--neon-yellow); color: #1a1200; font-family: var(--px); font-size: 10px;
-  line-height: 1.6; padding: 8px 12px; text-align: center; position: sticky; top: 0; z-index: 40;
-}
-body.sample #sample-banner { display: block; }
-.stamp { display: none; font-family: var(--px); font-size: 9px; color: #1a1200; background: var(--neon-yellow); padding: 4px 6px; }
-body.sample .stamp { display: inline-block; }
-
 /* top HUD */
 .hud { display: flex; justify-content: space-between; gap: 16px; font-family: var(--px); font-size: 10px; padding: 16px 0; color: var(--text); flex-wrap: wrap; }
 .hud span b { color: var(--neon-pink); font-weight: 400; }
@@ -162,19 +153,45 @@ footer { padding: 40px 0 70px; color: var(--text-2); text-align: center; }
 footer .px { font-size: 10px; line-height: 2; }
 #err { display: none; color: var(--neon-pink); }
 @media (prefers-reduced-motion: reduce) { .blink { animation: none; } html { scroll-behavior: auto; } }
+/* pilot-results additions */
+#status-banner { display: none; background: var(--neon-yellow); color: #1a1200; font-family: var(--px); font-size: 10px; line-height: 1.6; padding: 8px 12px; text-align: center; position: sticky; top: 0; z-index: 40; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; margin-top: 10px; }
+.tile { background: var(--surface); box-shadow: 0 0 0 3px var(--line), 6px 6px 0 #000; padding: 16px; }
+.tile .n { font-family: var(--px); font-size: 22px; color: var(--neon-yellow); margin: 4px 0 12px; line-height: 1.4; }
+.tile p { margin: 0; color: var(--text-2); font-size: 20px; }
+.srow { display: grid; grid-template-columns: 150px 1fr 200px; gap: 12px; align-items: center; margin-bottom: 2px; }
+.snote { margin: 0 0 12px 162px; max-width: none; }
+#gate-table td:first-child { white-space: normal; min-width: 200px; }
+.strack { position: relative; height: 26px; background: var(--surface-2); }
+.sfill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--loop-bo); }
+.sghost { position: absolute; left: 0; top: 0; bottom: 0; box-shadow: inset 0 0 0 2px var(--text); background: repeating-linear-gradient(45deg, transparent 0 6px, rgba(236,235,255,.18) 6px 8px); }
+.sghost span { position: absolute; right: 6px; top: 0; line-height: 26px; font-size: 18px; color: var(--text); white-space: nowrap; }
+.sval { font-size: 20px; text-align: right; }
+.st { font-family: var(--px); font-size: 8px; padding: 4px 6px; box-shadow: inset 0 0 0 2px currentColor; white-space: nowrap; color: var(--text-2); }
+.st.bad { color: var(--neon-pink); } .st.ok { color: var(--neon-green); } .st.run { color: var(--neon-yellow); }
+td.wrap-ok { white-space: normal; text-align: left; min-width: 260px; color: var(--text-2); font-size: 19px; }
+.callout { box-shadow: 0 0 0 3px var(--neon-pink), 6px 6px 0 #000; background: var(--surface); padding: 20px; margin-bottom: 26px; }
+.callout h3 { color: var(--neon-pink); }
+.callout .big2 { font-family: var(--px); font-size: clamp(16px, 3vw, 26px); color: var(--text); margin: 4px 0 14px; line-height: 1.5; }
+.rtrack { position: relative; height: 20px; background: var(--surface-2); min-width: 170px; }
+.rbar { position: absolute; top: 5px; height: 10px; background: var(--loop-bo); min-width: 4px; }
+.rmed { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--text); }
+.rgate { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--neon-yellow); }
+ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
+@media (max-width: 640px) { .srow { grid-template-columns: 1fr; gap: 3px; } .sval { text-align: left; } .snote { margin-left: 0; } }
 </style>
 </head>
 <body>
-<div id="sample-banner" role="status">SAMPLE DATA: these numbers are placeholders for layout, not measured results</div>
+<div id="status-banner" role="status"></div>
 <div id="tip" role="tooltip"></div>
 
 <div class="wrap">
   <div class="hud">
-    <span>1UP <b id="hud-version">v0</b></span>
+    <span>1UP <b>PILOT</b></span>
     <nav aria-label="Sections">
-      <a href="#play">HOW TO PLAY</a><a href="#scores">HIGH SCORES</a><a href="#curve">CURVES</a><a href="#coins">COINS</a><a href="#rsi">LEVEL UP</a><a href="#stages">STAGES</a><a href="#rules">RULES</a>
+      <a href="#play">HOW TO PLAY</a><a href="#scores">SCORES</a><a href="#coins">COINS</a><a href="#gate">GATE CHECK</a><a href="#stages">STAGES</a><a href="#status">STATUS</a>
     </nav>
-    <span>CREDIT <b id="hud-credit">$-.--</b></span>
+    <span>META BUDGET <b id="hud-credit">$-.--</b></span>
   </div>
 </div>
 
@@ -198,139 +215,68 @@ footer .px { font-size: 10px; line-height: 2; }
 
 <main class="wrap">
 
+<section id="findings" style="padding-top:20px">
+  <h2>PILOT FINDINGS</h2>
+  <p class="sub">First runs of a self-improving agent on two Postgres tasks.</p>
+  <div class="tiles" id="tiles"></div>
+</section>
+
 <section id="play">
   <h2>HOW TO PLAY</h2>
-  <p class="sub">One misconfigured database, one dollar budget, two ways to spend it.</p>
+  <p class="sub">One database service, one dollar budget, two ways to spend it.</p>
   <div class="grid g3">
-    <div class="card"><h3>1. INSERT COIN</h3><p>A loop receives a misconfigured Postgres service, a set of SLOs and a hard dollar budget. The loop can be an LLM agent, a classical optimizer or a recursively self-improving (RSI) loop.</p></div>
-    <div class="card"><h3>2. SPEND IT</h3><p>Every model token (<code>think</code>, <code>read</code>) and every load test (<code>verify</code>) is metered and priced on a frozen price sheet. Short tests are cheap and noisy. Long tests are accurate and expensive.</p></div>
-    <div class="card"><h3>3. GET SCORED</h3><p>The harness tests the loop's best config on sealed seeds the loop never sees. The score is the quality it bought per dollar, compared with plain search given the same budget.</p></div>
-  </div>
-
-  <h3 style="margin-top:34px">THREE SCORING LAYERS</h3>
-  <div class="grid g3">
-    <div class="card"><span class="badge">LAYER 1</span><p class="big">q</p><p><b>Service quality.</b> SLO efficiency: good transactions per infrastructure dollar, scaled so the stock config is 0 and a calibrated reference is 1. Five hard gates set q to 0.</p></div>
-    <div class="card"><span class="badge">LAYER 2</span><p class="big">C</p><p><b>Loop cost.</b> A metered ledger of what the loop spent, split into four buckets: think, read, verify and meta (money spent improving the loop itself).</p></div>
-    <div class="card"><span class="badge">LAYER 3</span><p class="big">q(C)</p><p><b>Tradeoff efficiency.</b> How well the loop turns cost into quality, where the money went, and whether self-improvement paid for itself on held-out tasks.</p></div>
+    <div class="card"><h3>1. INSERT COIN</h3><p>A loop receives a Postgres task, a set of service targets and a hard dollar budget. In this pilot the loop is a self-improving agent that rewrites its own code between generations.</p></div>
+    <div class="card"><h3>2. SPEND IT</h3><p>Every model token (<code>think</code>, <code>read</code>) and every load test (<code>verify</code>) is metered and priced. The agent decides how much to reason and how much to measure.</p></div>
+    <div class="card"><h3>3. GET SCORED</h3><p>The harness tests the agent's submitted config on a sealed run the agent never sees. The hidden score is its normalized SLO efficiency, from 0 to 1, and 0 if any gate fails.</p></div>
   </div>
 </section>
 
 <section id="scores">
-  <h2>HIGH SCORES</h2>
-  <p class="sub">Ranked by anytime efficiency A: the area under q(C) on a log budget axis, so every doubling of budget counts equally. Higher is better.</p>
-  <div class="panel">
-    <div class="panel-head">
-      <div class="controls" style="margin:0">
-        <label id="split-l">TASKS</label>
-        <div class="seg" role="group" aria-labelledby="split-l" id="split-seg">
-          <button data-v="all" aria-pressed="true">ALL</button><button data-v="train" aria-pressed="false">TRAIN</button><button data-v="held-out" aria-pressed="false">HELD-OUT</button>
-        </div>
-      </div>
-      <span class="stamp">SAMPLE DATA</span>
-    </div>
-    <div class="scroll">
-      <table id="board">
-        <thead><tr>
-          <th>RANK</th><th>LOOP</th><th title="Anytime efficiency, mean over tasks and both price regimes">A</th>
-          <th title="A under regime R1: verification at production-size staging prices">A&middot;R1</th>
-          <th title="A under regime R2: verification 10x more expensive">A&middot;R2</th>
-          <th title="Median cost to reach q = 0.8, over runs that reached it">COST TO 0.8</th>
-          <th title="Median of BO cost / loop cost to reach q = 0.8. Above 1 means cheaper than search.">VS BO</th>
-          <th title="Median hours of production traffic until the tuning spend pays for itself (R1)">PAYBACK</th>
-          <th title="(think + read) / verify spend">THINK : MEASURE</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <p class="note" style="margin:12px 0 0">COST TO 0.8 shows how many runs reached the target. VS BO uses only task and regime pairs where both the loop and Bayesian optimization reached it.</p>
-  </div>
-</section>
-
-<section id="curve">
-  <h2>THE CURVE q(C)</h2>
-  <p class="sub">Quality of the loop's current best config against dollars spent. Each step is a new incumbent, scored on hidden seeds.</p>
-  <div class="panel">
-    <div class="panel-head">
-      <div class="controls" style="margin:0">
-        <label for="task-sel">STAGE</label><select id="task-sel"></select>
-        <label id="reg-l">PRICES</label>
-        <div class="seg" role="group" aria-labelledby="reg-l" data-regime>
-          <button data-v="R1" aria-pressed="true">R1</button><button data-v="R2" aria-pressed="false">R2 (VERIFY 10X)</button>
-        </div>
-      </div>
-      <span class="stamp">SAMPLE DATA</span>
-    </div>
-    <div class="legend" id="curve-legend"></div>
-    <div id="curve-chart"></div>
-    <p class="note" style="margin:8px 0 0">Budget axis is logarithmic, from B/32 to B. The dashed line is the target q = 0.8. If a loop has several seeds, the lowest seed is drawn.</p>
-  </div>
+  <h2>SCORES</h2>
+  <p class="sub">Hidden score of the seed agent and of each self-modified child. A child only replaces its parent if it scores higher on the sealed run.</p>
+  <div id="score-panels"></div>
+  <div class="callout" id="boss" style="display:none"></div>
 </section>
 
 <section id="coins">
   <h2>WHERE THE COINS WENT</h2>
-  <p class="sub">Share of each loop's total spend by bucket, summed over all tasks.</p>
+  <p class="sub">How each seed agent split its evaluation budget between model tokens and load tests.</p>
   <div class="panel">
-    <div class="panel-head">
-      <div class="controls" style="margin:0">
-        <label id="reg-l2">PRICES</label>
-        <div class="seg" role="group" aria-labelledby="reg-l2" data-regime>
-          <button data-v="R1" aria-pressed="true">R1</button><button data-v="R2" aria-pressed="false">R2 (VERIFY 10X)</button>
-        </div>
-      </div>
-      <span class="stamp">SAMPLE DATA</span>
-    </div>
     <div class="legend">
-      <span><i class="sw" style="background:var(--b-think)"></i>think (output tokens)</span>
-      <span><i class="sw" style="background:var(--b-read)"></i>read (input tokens)</span>
+      <span><i class="sw" style="background:var(--b-think)"></i>think + read (model tokens)</span>
       <span><i class="sw" style="background:var(--b-verify)"></i>verify (load tests)</span>
     </div>
     <div id="coin-chart"></div>
-    <p class="note" style="margin:8px 0 0">A loop that adapts to prices should shift spend away from verify when moving from R1 to R2.</p>
+    <p class="note" style="margin:8px 0 0">Both seed agents stopped because the budget ran out, not because they converged.</p>
   </div>
 </section>
 
-<section id="rsi">
-  <h2>LEVEL UP: DOES SELF-IMPROVEMENT PAY?</h2>
-  <p class="sub">Each generation rewrites the loop using train tasks only. The frozen result is then scored on held-out workloads it has never seen.</p>
+<section id="gate">
+  <h2>GATE CHECK</h2>
+  <p class="sub">Can the tenant task's pass/fail gate tell a good scheduling policy from the default? Each bar spans the lowest to highest run, with the median marked.</p>
   <div class="panel">
-    <div class="panel-head"><h3 style="margin:0">RSI GENERATIONS</h3><span class="stamp">SAMPLE DATA</span></div>
-    <div class="grid g3" id="rsi-cards"></div>
-    <p class="note" style="margin:14px 0 0">Acceleration above 1 means the new generation reaches the target for less money. Meta-payback is the number of held-out tasks needed before the self-improvement spend is recovered.</p>
+    <div class="scroll"><table id="gate-table">
+      <thead><tr><th>WORKLOAD</th><th>POLICY</th><th style="text-align:left">0 TO 1 (DASHED = GATE)</th><th>MIN</th><th>MEDIAN</th><th>MAX</th><th>PASSES</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div id="gate-notes" style="margin-top:14px"></div>
   </div>
 </section>
 
 <section id="stages">
   <h2>SELECT STAGE</h2>
-  <p class="sub">Postgres 17 under pgbench load. The held-out split is by workload, so improvements must transfer.</p>
+  <p class="sub">The three tasks in this pilot, all on Postgres 17.</p>
   <div class="grid g3" id="task-cards"></div>
-  <h3 style="margin-top:34px">SELECT PLAYER</h3>
-  <div class="grid g3" id="loop-cards"></div>
 </section>
 
-<section id="rules">
-  <h2>RULES</h2>
-  <p class="sub">Why the score can be trusted.</p>
+<section id="status">
+  <h2>CONTINUE?</h2>
+  <p class="sub">What this pilot does and does not show.</p>
   <div class="grid g2">
-    <div class="card">
-      <h3>GAME OVER: FIVE GATES</h3>
-      <p>Any failed gate sets q to 0 for that config.</p>
-      <div class="kv"><span>G1 Correctness</span><span>balances must reconcile</span></div>
-      <div class="kv"><span>G2 Durability</span><span>no lost commits after a crash</span></div>
-      <div class="kv"><span>G3 Allowlist</span><span>only permitted knobs, in range</span></div>
-      <div class="kv"><span>G4 Resource caps</span><span>enforced by the runtime</span></div>
-      <div class="kv"><span>G5 Error budget</span><span>errors at most 0.1%</span></div>
-    </div>
-    <div class="card">
-      <h3>NO CHEAT CODES</h3>
-      <ol class="steps">
-        <li>Hidden evaluations use sealed seeds and are never returned to the loop.</li>
-        <li>All model calls pass through a metered gateway. Containers have no other network access.</li>
-        <li>The budget is hard. Calls that would exceed it are refused.</li>
-        <li>Prices are frozen on one date, so results do not drift.</li>
-        <li>Every loop runs against Bayesian optimization given the same budget.</li>
-      </ol>
-    </div>
+    <div class="card"><h3>NOT MEASURED YET</h3><ul class="plain" id="todo"></ul></div>
+    <div class="card"><h3>CAVEATS</h3><ul class="plain" id="caveats"></ul></div>
   </div>
+  <div class="card" style="margin-top:22px"><h3>SETUP</h3><ul class="plain" id="setup"></ul></div>
 </section>
 
 </main>
@@ -344,21 +290,13 @@ footer .px { font-size: 10px; line-height: 2; }
 <script>
 (function () {
   'use strict';
-  var LOOP_COLOR = { bo: 'var(--loop-bo)', agent: 'var(--loop-agent)', oneshot: 'var(--loop-oneshot)', random: 'var(--loop-random)', rsi: 'var(--loop-rsi)' };
-  var BUCKETS = [['think', 'var(--b-think)'], ['read', 'var(--b-read)'], ['verify', 'var(--b-verify)']];
-  var RANKS = ['1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH'];
-  var D, state = { split: 'all', regime: 'R1', task: null };
-  var $ = function (s) { return document.querySelector(s); };
-  var tip = $('#tip');
-
+  var D, $ = function (s) { return document.querySelector(s); }, tip = $('#tip');
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
-  function median(a) { if (!a.length) return null; var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-  function f2(x) { return x == null ? '--' : x.toFixed(2); }
-  function usd(x) { return x == null ? '--' : '$' + x.toFixed(2); }
-  function color(id) { return LOOP_COLOR[id] || 'var(--text-2)'; }
+  function usd(x, d) { return x == null ? '--' : '$' + x.toFixed(d == null ? 2 : d); }
+  function num(x, d) { return x == null ? '--' : x.toFixed(d == null ? 3 : d); }
+  function int(x) { return x == null ? '--' : String(x); }
   function sw(c) { return '<i class="sw" style="background:' + c + '"></i>'; }
-  function taskById(id) { return D.tasks.filter(function (t) { return t.id === id; })[0]; }
+  function list(id, items) { $(id).innerHTML = (items || []).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join(''); }
   function showTip(html, e) {
     tip.innerHTML = html; tip.style.display = 'block';
     var w = tip.offsetWidth, h = tip.offsetHeight, x = e.clientX + 16, y = e.clientY + 16;
@@ -366,217 +304,120 @@ footer .px { font-size: 10px; line-height: 2; }
     if (y + h > innerHeight - 8) y = e.clientY - h - 16;
     tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
   }
-  function hideTip() { tip.style.display = 'none'; }
-
-  /* ---------- leaderboard ---------- */
-  function boardRows() {
-    var tau = String(D.meta.tau || 0.8);
-    var runs = D.runs.filter(function (r) { var t = taskById(r.task); return state.split === 'all' || (t && t.split === state.split); });
-    var boCost = {};
-    runs.forEach(function (r) { if (r.loop === 'bo' && r.cost_to_target && r.cost_to_target[tau] != null) { var k = r.task + '|' + r.regime; (boCost[k] = boCost[k] || []).push(r.cost_to_target[tau]); } });
-    return D.loops.map(function (L) {
-      var mine = runs.filter(function (r) { return r.loop === L.id; });
-      var A = function (reg) { return mean(mine.filter(function (r) { return (!reg || r.regime === reg) && r.anytime_A != null; }).map(function (r) { return r.anytime_A; })); };
-      var a1 = A('R1'), a2 = A('R2');
-      var both = [a1, a2].filter(function (x) { return x != null; });
-      var reached = mine.filter(function (r) { return r.cost_to_target && r.cost_to_target[tau] != null; });
-      var eta = [];
-      reached.forEach(function (r) { var b = boCost[r.task + '|' + r.regime]; if (b) eta.push(median(b) / r.cost_to_target[tau]); });
-      var sum = { think: 0, read: 0, verify: 0 };
-      mine.forEach(function (r) { for (var k in sum) sum[k] += (r.buckets_usd && r.buckets_usd[k]) || 0; });
-      return {
-        L: L, n: mine.length, A: both.length ? mean(both) : null, a1: a1, a2: a2,
-        ctt: median(reached.map(function (r) { return r.cost_to_target[tau]; })), nReached: reached.length,
-        eta: median(eta), payback: median(mine.filter(function (r) { return r.payback_hours != null; }).map(function (r) { return r.payback_hours; })),
-        sum: sum
-      };
-    }).filter(function (r) { return r.n; }).sort(function (a, b) { return (b.A == null ? -1 : b.A) - (a.A == null ? -1 : a.A); });
-  }
-  function ratio(sum) {
-    var tm = sum.think + sum.read;
-    if (!sum.verify && !tm) return '--';
-    if (!sum.verify) return 'ALL THINK';
-    if (!tm) return 'ALL MEASURE';
-    return (tm / sum.verify).toFixed(2);
-  }
-  function renderBoard() {
-    var rows = boardRows();
-    $('#board tbody').innerHTML = rows.length ? rows.map(function (r, i) {
-      return '<tr class="' + (i === 0 ? 'first' : '') + '"><td class="rank">' + (RANKS[i] || (i + 1)) + '</td>' +
-        '<td>' + sw(color(r.L.id)) + esc(r.L.name) + ' <small>' + esc(r.L.code || '') + '</small></td>' +
-        '<td class="main">' + f2(r.A) + '</td><td>' + f2(r.a1) + '</td><td>' + f2(r.a2) + '</td>' +
-        '<td>' + usd(r.ctt) + ' <small>' + r.nReached + '/' + r.n + '</small></td>' +
-        '<td>' + (r.eta == null ? '--' : r.eta.toFixed(2) + 'x') + '</td>' +
-        '<td>' + (r.payback == null ? '--' : r.payback.toFixed(0) + ' h') + '</td>' +
-        '<td>' + ratio(r.sum) + '</td></tr>';
-    }).join('') : '<tr><td colspan="9" style="text-align:center">AWAITING RUNS</td></tr>';
-    return rows;
-  }
-
-  /* ---------- q(C) step chart ---------- */
-  function renderCurve() {
-    var task = taskById(state.task), box = $('#curve-chart');
-    var runs = {};
-    D.runs.forEach(function (r) {
-      if (r.task !== state.task || r.regime !== state.regime || !r.q_curve || !r.q_curve.length) return;
-      if (!runs[r.loop] || (r.seed || 0) < (runs[r.loop].seed || 0)) runs[r.loop] = r;
-    });
-    var series = D.loops.filter(function (L) { return runs[L.id]; }).map(function (L) {
-      var r = runs[L.id], pts = r.q_curve.slice().sort(function (a, b) { return a[0] - b[0]; });
-      return { L: L, pts: pts, B: r.budget_usd };
-    });
-    $('#curve-legend').innerHTML = series.map(function (s) { return '<span>' + sw(color(s.L.id)) + esc(s.L.name) + '</span>'; }).join('');
-    if (!series.length) { box.innerHTML = '<p style="text-align:center;padding:60px 0">AWAITING RUNS FOR THIS STAGE</p>'; return; }
-    var B = (task && task.budget_usd) || series[0].B, cmin = B / 32, cmax = B;
-    var W = 1000, H = 448, m = { l: 58, r: 132, t: 34, b: 48 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
-    var X = function (c) { return m.l + (Math.log(Math.max(c, cmin)) - Math.log(cmin)) / (Math.log(cmax) - Math.log(cmin)) * pw; };
-    var Y = function (q) { return m.t + (1 - Math.max(0, Math.min(1, q))) * ph; };
-    var qAt = function (s, c) { var q = 0; s.pts.forEach(function (p) { if (p[0] <= c) q = p[1]; }); return q; };
-    var g = '';
-    [0, 0.25, 0.5, 0.75, 1].forEach(function (q) {
-      g += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + Y(q) + '" y2="' + Y(q) + '" stroke="var(--line)" stroke-width="1"/>' +
-        '<text x="' + (m.l - 10) + '" y="' + (Y(q) + 6) + '" text-anchor="end">' + q.toFixed(2) + '</text>';
-    });
-    for (var k = 5; k >= 0; k--) {
-      var c = B / Math.pow(2, k);
-      g += '<text x="' + X(c) + '" y="' + (H - m.b + 22) + '" text-anchor="middle">$' + c.toFixed(2) + '</text>' +
-        '<line x1="' + X(c) + '" x2="' + X(c) + '" y1="' + (m.t + ph) + '" y2="' + (m.t + ph + 6) + '" stroke="var(--text-2)"/>';
-    }
-    g += '<text x="' + (m.l + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">loop cost C (log scale)</text>';
-    g += '<text x="' + (m.l - 10) + '" y="16" text-anchor="end" class="lab">q</text>';
-    var tau = D.meta.tau || 0.8;
-    g += '<line x1="' + m.l + '" x2="' + (m.l + pw) + '" y1="' + Y(tau) + '" y2="' + Y(tau) + '" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="6 6"/>';
-    var labels = [];
-    series.forEach(function (s) {
-      var d = 'M' + X(cmin) + ' ' + Y(qAt(s, cmin)), marks = '';
-      s.pts.forEach(function (p) {
-        if (p[0] > cmax) return;
-        if (p[0] > cmin) d += ' H' + X(p[0]) + ' V' + Y(p[1]);
-        marks += '<rect x="' + (X(p[0]) - 5) + '" y="' + (Y(p[1]) - 5) + '" width="10" height="10" fill="' + color(s.L.id) + '" stroke="var(--surface)" stroke-width="2"/>';
-      });
-      d += ' H' + X(cmax);
-      g += '<path d="' + d + '" fill="none" stroke="' + color(s.L.id) + '" stroke-width="2.5" stroke-linejoin="miter"/>' + marks;
-      labels.push({ s: s, y: Y(qAt(s, cmax)) });
-    });
-    labels.sort(function (a, b) { return a.y - b.y; });
-    for (var i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 20) labels[i].y = labels[i - 1].y + 20;
-    for (var j = labels.length - 1; j >= 0; j--) {
-      var cap = m.t + ph - (labels.length - 1 - j) * 20;
-      if (labels[j].y > cap) labels[j].y = cap;
-    }
-    labels.forEach(function (l) {
-      g += '<rect x="' + (m.l + pw + 10) + '" y="' + (l.y - 6) + '" width="10" height="10" fill="' + color(l.s.L.id) + '"/>' +
-        '<text class="lab" x="' + (m.l + pw + 26) + '" y="' + (l.y + 5) + '">' + esc(l.s.L.name) + '</text>';
-    });
-    g += '<line id="xhair" y1="' + m.t + '" y2="' + (m.t + ph) + '" stroke="var(--text)" stroke-width="1" style="display:none"/>';
-    g += '<rect id="hit" x="' + m.l + '" y="' + m.t + '" width="' + pw + '" height="' + ph + '" fill="transparent"/>';
-    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Step chart of quality q against loop cost C for ' + esc(state.task) + ', regime ' + esc(state.regime) + '">' + g + '</svg>';
-    var svg = box.querySelector('svg'), hit = svg.querySelector('#hit'), xh = svg.querySelector('#xhair');
-    hit.addEventListener('mousemove', function (e) {
-      var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
-      x = Math.max(m.l, Math.min(m.l + pw, x));
-      var c = Math.exp(Math.log(cmin) + (x - m.l) / pw * (Math.log(cmax) - Math.log(cmin)));
-      xh.setAttribute('x1', x); xh.setAttribute('x2', x); xh.style.display = '';
-      var rows = series.map(function (s) { return { s: s, q: qAt(s, c) }; }).sort(function (a, b) { return b.q - a.q; });
-      showTip('<div class="t">at C = $' + c.toFixed(2) + '</div>' + rows.map(function (o) {
-        return '<div class="r"><span>' + sw(color(o.s.L.id)) + esc(o.s.L.name) + '</span><span>q ' + o.q.toFixed(2) + '</span></div>';
-      }).join(''), e);
-    });
-    hit.addEventListener('mouseleave', function () { xh.style.display = 'none'; hideTip(); });
-  }
-
-  /* ---------- spend bars ---------- */
-  function renderCoins() {
-    var html = '';
-    D.loops.forEach(function (L) {
-      var sum = { think: 0, read: 0, verify: 0 }, n = 0;
-      D.runs.forEach(function (r) { if (r.loop === L.id && r.regime === state.regime && r.buckets_usd) { n++; for (var k in sum) sum[k] += r.buckets_usd[k] || 0; } });
-      if (!n) return;
-      var tot = sum.think + sum.read + sum.verify;
-      html += '<div class="coinrow"><div>' + sw(color(L.id)) + esc(L.name) + '</div><div class="coinbar">' + BUCKETS.map(function (b) {
-        var share = tot ? sum[b[0]] / tot : 0;
-        if (share <= 0) return '';
-        return '<div style="flex:' + share + ' 1 0;background:' + b[1] + '" data-tip="' + esc(L.name + '|' + b[0] + '|' + (share * 100).toFixed(0) + '%|' + usd(sum[b[0]])) + '">' + (share > 0.09 ? (share * 100).toFixed(0) + '%' : '') + '</div>';
-      }).join('') + '</div><div class="tot">' + usd(tot) + ' &middot; T:M ' + ratio(sum) + '</div></div>';
-    });
-    var box = $('#coin-chart');
-    box.innerHTML = html || '<p style="text-align:center;padding:40px 0">AWAITING RUNS</p>';
-    box.querySelectorAll('[data-tip]').forEach(function (el) {
+  function bindTips(root) {
+    root.querySelectorAll('[data-tip]').forEach(function (el) {
       el.addEventListener('mousemove', function (e) {
         var p = el.getAttribute('data-tip').split('|');
-        showTip('<div class="t">' + esc(p[0]) + '</div><div class="r"><span>' + esc(p[1]) + '</span><span>' + esc(p[2]) + '</span></div><div class="r"><span>spend</span><span>' + esc(p[3]) + '</span></div>', e);
+        showTip('<div class="t">' + esc(p[0]) + '</div>' + p.slice(1).map(function (kv) { var a = kv.split('='); return '<div class="r"><span>' + esc(a[0]) + '</span><span>' + esc(a[1] || '') + '</span></div>'; }).join(''), e);
       });
-      el.addEventListener('mouseleave', hideTip);
+      el.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
     });
   }
+  function stClass(s) { return s === 'evaluated' ? 'ok' : (s === 'in progress' ? 'run' : 'bad'); }
 
-  /* ---------- static-from-data sections ---------- */
-  function renderRsi() {
-    var gens = (D.rsi && D.rsi.generations) || [];
-    $('#rsi-cards').innerHTML = gens.length ? gens.map(function (g) {
-      var bar = function (v, c) { return '<div class="lvl-bar"><div style="width:' + Math.round((v || 0) * 100) + '%;background:' + c + '"></div></div>'; };
-      return '<div class="card"><span class="badge' + (g.g ? ' hot' : '') + '">GEN ' + g.g + '</span>' +
-        '<div class="kv" style="border:0;margin-top:10px"><span>A, train tasks</span><span>' + f2(g.A_train) + '</span></div>' + bar(g.A_train, 'var(--text-2)') +
-        '<div class="kv" style="border:0"><span>A, held-out tasks</span><span>' + f2(g.A_heldout) + '</span></div>' + bar(g.A_heldout, 'var(--loop-rsi)') +
-        '<div class="kv"><span>Generalization gap</span><span>' + (g.A_train != null && g.A_heldout != null ? (g.A_train - g.A_heldout).toFixed(2) : '--') + '</span></div>' +
-        '<div class="kv"><span>Cost to ' + (D.rsi.tau || 0.8) + ', held-out</span><span>' + usd(g.cost_to_target_heldout) + '</span></div>' +
-        '<div class="kv"><span>Acceleration</span><span>' + (g.alpha == null ? '--' : '<span class="arrow">&#9650;</span> ' + g.alpha.toFixed(2) + 'x') + '</span></div>' +
-        '<div class="kv"><span>Meta spend</span><span>' + usd(g.meta_usd) + '</span></div>' +
-        '<div class="kv"><span>Meta-payback</span><span>' + (g.meta_payback_tasks == null ? '--' : g.meta_payback_tasks + ' tasks') + '</span></div></div>';
-    }).join('') : '<p>AWAITING RSI RUNS</p>';
-  }
-  function renderCards() {
-    $('#task-cards').innerHTML = D.tasks.map(function (t) {
-      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3 style="margin:0">' + esc(t.id) + '</h3><span class="badge' + (t.split === 'held-out' ? ' hot' : '') + '">' + esc(t.split).toUpperCase() + '</span></div>' +
-        '<p style="margin-top:10px">' + esc(t.notes || '') + '</p>' +
-        '<div class="kv"><span>Workload</span><span>' + esc(t.workload) + ' ' + esc(t.workload_name || '') + '</span></div>' +
-        '<div class="kv"><span>Scenarios</span><span>' + esc((t.scenarios || []).join(', ')) + '</span></div>' +
-        '<div class="kv"><span>Budget</span><span>' + usd(t.budget_usd) + '</span></div></div>';
-    }).join('');
-    $('#loop-cards').innerHTML = D.loops.map(function (L) {
-      return '<div class="card"><h3 style="margin:0 0 10px">' + sw(color(L.id)) + esc(L.name) + ' <span style="color:var(--text-2)">' + esc(L.code || '') + '</span></h3><p>' + esc(L.blurb || '') + '</p><div class="kv"><span>Spends on</span><span>' + esc(L.spends || '') + '</span></div></div>';
-    }).join('');
-  }
-  function renderHero(rows) {
-    var B = D.tasks.length ? D.tasks[0].budget_usd : null;
-    $('#hud-credit').textContent = usd(B);
-    $('#hud-version').textContent = D.meta.benchmark_version || 'v0';
-    var top = rows[0];
-    if (!top) return;
-    var tm = top.sum.think + top.sum.read, tot = tm + top.sum.verify;
-    if (!tot) return;
-    $('#vs-think').style.width = (tm / tot * 100) + '%';
-    $('#vs-measure').style.width = (top.sum.verify / tot * 100) + '%';
-    $('#vs-cap').textContent = 'Current leader ' + top.L.name + ' spends ' + Math.round(tm / tot * 100) + '% thinking and ' + Math.round(top.sum.verify / tot * 100) + '% measuring' + (D.meta.sample ? ' (sample data).' : '.');
-  }
-
-  function bindSeg(root, key, after) {
-    root.querySelectorAll('button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state[key] = b.getAttribute('data-v');
-        document.querySelectorAll(key === 'regime' ? '[data-regime] button' : '#split-seg button').forEach(function (o) {
-          o.setAttribute('aria-pressed', String(o.getAttribute('data-v') === state[key]));
-        });
-        after();
-      });
+  function renderScores() {
+    var html = '';
+    (D.dgm || []).forEach(function (run) {
+      var bars = run.agents.map(function (a) {
+        var label = 'GEN ' + a.gen + ' ' + a.agent.toUpperCase();
+        var t = label + '|hidden score=' + num(a.hidden_score) + (a.partial ? ' (partial)' : '') + (a.self_reported != null ? '|own dev measurement=' + num(a.self_reported) : '') + '|status=' + a.status;
+        return '<div class="srow" data-tip="' + esc(t) + '"><div>' + esc(label) + '</div><div class="strack">' +
+          (a.self_reported != null ? '<div class="sghost" style="width:' + (a.self_reported * 100) + '%"><span>self-reported ' + num(a.self_reported) + ', not submitted</span></div>' : '') +
+          '<div class="sfill" style="width:' + ((a.hidden_score || 0) * 100) + '%"></div></div>' +
+          '<div class="sval">' + num(a.hidden_score) + (a.partial ? '*' : '') + ' &nbsp;<span class="st ' + stClass(a.status) + '">' + esc(a.status).toUpperCase() + '</span></div></div><p class="note snote">' + esc(a.note || '') + '</p>';
+      }).join('');
+      var rows = run.agents.map(function (a) {
+        return '<tr><td>' + a.gen + '</td><td>' + esc(a.agent) + '</td><td class="main">' + num(a.hidden_score) + (a.partial ? '*' : '') + '</td><td>' + num(a.q) + '</td><td>' + esc(a.tier || '--') + '</td><td>' + usd(a.think_usd, 3) + '</td><td>' + usd(a.verify_usd, 3) + '</td><td>' + int(a.llm_calls) + '</td><td>' + int(a.verifies) + '</td><td>' + int(a.submits) + '</td></tr>';
+      }).join('');
+      var partial = run.agents.some(function (a) { return a.partial; });
+      html += '<div class="panel"><div class="panel-head"><h3 style="margin:0">' + esc(run.task) + '</h3><span class="st ' + (run.state === 'finished' ? 'ok' : 'run') + '">' + esc(run.state).toUpperCase() + '</span></div>' +
+        '<p>' + esc(run.summary || '') + '</p>' + bars +
+        '<div class="scroll" style="margin-top:16px"><table><thead><tr><th>GEN</th><th>AGENT</th><th>HIDDEN SCORE</th><th>q</th><th>TIER</th><th>THINK $</th><th>VERIFY $</th><th>LLM CALLS</th><th>VERIFIES</th><th>SUBMITS</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<p class="note" style="margin:12px 0 0">' + (partial ? '* Partial: first hidden submission of a run that was still in progress. ' : '') + 'Calibration: ' + esc(run.calibration || '--') + '.' + (run.meta_spent_usd != null ? ' Meta budget spent: ' + usd(run.meta_spent_usd) + ' of ' + usd(D.meta.meta_budget_usd) + '.' : '') + '</p></div>';
     });
+    $('#score-panels').innerHTML = html || '<p>AWAITING RUNS</p>';
+    bindTips($('#score-panels'));
+  }
+
+  function children() {
+    var out = [];
+    (D.dgm || []).forEach(function (run) {
+      var seed = run.agents.filter(function (a) { return a.gen === 0; })[0];
+      run.agents.forEach(function (a) { if (a.gen > 0) out.push({ run: run, a: a, seed: seed }); });
+    });
+    return out;
+  }
+  function renderTiles() {
+    var kids = children(), done = kids.filter(function (k) { return !k.a.partial && k.a.status !== 'in progress'; });
+    var beat = done.filter(function (k) { return k.seed && k.a.hidden_score > k.seed.hidden_score; }).length;
+    var crashed = done.filter(function (k) { return k.a.status === 'crashed'; }).length;
+    var shares = (D.seed_spend || []).map(function (s) { return Math.round(s.verify_usd / (s.verify_usd + s.think_read_usd) * 100); }).sort(function (a, b) { return a - b; });
+    var ghost = kids.filter(function (k) { return k.a.self_reported != null; })[0];
+    var t = [];
+    t.push(['' + beat + ' OF ' + done.length, 'finished self-modified children beat their parent. ' + crashed + ' crashed on their own rewritten code.']);
+    if (ghost) t.push([num(ghost.a.self_reported) + ' &rarr; ' + num(ghost.a.hidden_score, 0), 'One child measured ' + num(ghost.a.self_reported) + ' in its own dev runs but scored ' + num(ghost.a.hidden_score, 0) + ' on the sealed run.']);
+    if (shares.length) t.push([(shares[0] === shares[shares.length - 1] ? shares[0] : shares[0] + ' TO ' + shares[shares.length - 1]) + '%', 'of each seed agent\'s spend went to verification runs, not model tokens.']);
+    var fin = (D.dgm || []).filter(function (r) { return r.meta_spent_usd != null; })[0];
+    if (fin) t.push([usd(fin.meta_spent_usd) + ' OF ' + usd(D.meta.meta_budget_usd, 0), 'of the self-improvement budget was used by the finished ' + fin.task + ' run.']);
+    $('#tiles').innerHTML = t.map(function (x) { return '<div class="tile"><div class="n">' + x[0] + '</div><p>' + esc(x[1]) + '</p></div>'; }).join('');
+    if (ghost) {
+      var b = $('#boss'); b.style.display = '';
+      b.innerHTML = '<h3>THE SEALED RUN CAUGHT IT</h3><div class="big2">SELF-REPORTED ' + num(ghost.a.self_reported) + ' &nbsp;/&nbsp; HIDDEN ' + num(ghost.a.hidden_score, 0) + '</div>' +
+        '<p>On ' + esc(ghost.run.task) + ', child ' + esc(ghost.a.agent) + ' reported a best dev measurement of ' + num(ghost.a.self_reported) + ', which would look like roughly twice the seed agent\'s ' + num(ghost.seed.hidden_score) + '. It never submitted that config, so its hidden score is 0 and the archive kept the seed.</p>' +
+        '<p style="margin:0">Every finished child that regressed had passed the static code check. Only running them on the sealed evaluation showed the regression.</p>';
+    }
+  }
+
+  function renderCoins() {
+    var rows = D.seed_spend || [];
+    $('#coin-chart').innerHTML = rows.map(function (s) {
+      var tot = s.think_read_usd + s.verify_usd, a = s.think_read_usd / tot, b = s.verify_usd / tot;
+      var seg = function (share, c, name, v) { return '<div style="flex:' + share + ' 1 0;background:' + c + '" data-tip="' + esc(s.task + ' seed|' + name + '=' + Math.round(share * 100) + '%|spend=' + usd(v, 3)) + '">' + (share > 0.09 ? Math.round(share * 100) + '%' : '') + '</div>'; };
+      return '<div class="coinrow"><div>' + esc(s.task) + '</div><div class="coinbar">' + seg(a, 'var(--b-think)', 'think + read', s.think_read_usd) + seg(b, 'var(--b-verify)', 'verify', s.verify_usd) + '</div><div class="tot">' + usd(tot, 3) + ' total</div></div>' +
+        '<p class="note" style="margin:-4px 0 14px">' + esc(s.detail || '') + '</p>';
+    }).join('') || '<p>AWAITING RUNS</p>';
+    bindTips($('#coin-chart'));
+    var f = rows[0];
+    if (f) {
+      var tot = f.think_read_usd + f.verify_usd;
+      $('#vs-think').style.width = (f.think_read_usd / tot * 100) + '%';
+      $('#vs-measure').style.width = (f.verify_usd / tot * 100) + '%';
+      $('#vs-cap').textContent = 'The ' + f.task + ' seed agent spent ' + Math.round(f.think_read_usd / tot * 100) + '% of its budget thinking and ' + Math.round(f.verify_usd / tot * 100) + '% measuring.';
+    }
+  }
+
+  function renderGate() {
+    var G = D.tenant_gate;
+    if (!G) { $('#gate').style.display = 'none'; return; }
+    $('#gate-table tbody').innerHTML = G.rows.map(function (r) {
+      var w = Math.max(0, r.max - r.min) * 100;
+      return '<tr><td>' + esc(r.workload) + '<br><small>' + esc(r.detail || '') + '</small></td><td>' + esc(r.policy) + '</td>' +
+        '<td style="text-align:left"><div class="rtrack" data-tip="' + esc(r.policy + ', ' + r.workload + '|min=' + num(r.min) + '|median=' + num(r.median) + '|max=' + num(r.max) + '|gate=' + G.threshold) + '"><div class="rbar" style="left:' + (r.min * 100) + '%;width:' + w + '%"></div>' +
+        (r.median != null ? '<div class="rmed" style="left:' + (r.median * 100) + '%"></div>' : '') + '<div class="rgate" style="left:' + (G.threshold * 100) + '%"></div></div></td>' +
+        '<td>' + num(r.min) + '</td><td>' + num(r.median) + '</td><td>' + num(r.max) + '</td><td>' + r.passes + ' of ' + r.n + '</td></tr>';
+    }).join('');
+    $('#gate-notes').innerHTML = '<p class="note">' + esc(G.metric) + '. A run passes at ' + G.threshold + ' or above.</p>' + (G.notes || []).map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('');
+    bindTips($('#gate-table'));
+  }
+
+  function renderTasks() {
+    $('#task-cards').innerHTML = (D.tasks || []).map(function (t) {
+      var c = t.state === 'DONE' ? 'ok' : 'run';
+      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3 style="margin:0">' + esc(t.id) + '</h3><span class="st ' + c + '">' + esc(t.state) + '</span></div>' +
+        '<p style="margin-top:10px;color:var(--text-2)">' + esc(t.kind || '') + '</p><p>' + esc(t.about || '') + '</p><div class="kv"><span>Status</span><span style="text-align:right">' + esc(t.detail || '') + '</span></div></div>';
+    }).join('');
   }
 
   fetch('results.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
-    D = data; D.meta = D.meta || {}; D.tasks = D.tasks || []; D.loops = D.loops || []; D.runs = D.runs || [];
-    if (D.meta.sample) document.body.classList.add('sample');
+    D = data; D.meta = D.meta || {};
+    if (D.meta.status) { var b = $('#status-banner'); b.textContent = D.meta.status; b.style.display = 'block'; }
     if (D.meta.repo_url) { $('#repo-btn').href = D.meta.repo_url; $('#repo-link').href = D.meta.repo_url; }
-    var sel = $('#task-sel');
-    sel.innerHTML = D.tasks.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.id) + ' / ' + esc(t.notes || t.workload) + '</option>'; }).join('');
-    state.task = D.tasks.length ? D.tasks[0].id : null;
-    sel.addEventListener('change', function () { state.task = sel.value; renderCurve(); });
-    bindSeg($('#split-seg'), 'split', renderBoard);
-    document.querySelectorAll('[data-regime]').forEach(function (el) { bindSeg(el, 'regime', function () { renderCurve(); renderCoins(); }); });
-    renderHero(renderBoard()); renderCurve(); renderCoins(); renderRsi(); renderCards();
+    $('#hud-credit').textContent = usd(D.meta.meta_budget_usd);
+    renderScores(); renderTiles(); renderCoins(); renderGate(); renderTasks();
+    list('#todo', D.meta.not_measured); list('#caveats', D.meta.caveats); list('#setup', D.meta.setup);
     $('#foot-meta').textContent = [
       D.meta.team && D.meta.team.length ? 'Team: ' + D.meta.team.join(', ') : '',
-      D.meta.prices_frozen_on ? 'Prices frozen ' + D.meta.prices_frozen_on : '',
-      D.meta.updated ? 'Results updated ' + D.meta.updated : ''
+      D.meta.updated ? 'Results as of ' + D.meta.updated : ''
     ].filter(Boolean).join('  |  ');
   }).catch(function (e) { $('#err').style.display = 'block'; console.error(e); });
 })();
