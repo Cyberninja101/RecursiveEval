@@ -27,7 +27,7 @@ PER_SCENARIO_SLACK_S = 15
 INVARIANT_CHECK_S = 15
 DESIGN_SETUP_S = 60        # design tasks: setup + data seed + bundle load (measured ~5 s at card params)
 DESIGN_GRADE_S = 30        # per scenario: settle-feed reads + oracle grading
-POLICY_SETUP_S = 120       # policy tasks: extra on top of DESIGN_SETUP_S (proxy readiness wait is capped at 120 s)
+POLICY_SETUP_S = 30        # policy tasks: proxy start on top of DESIGN_SETUP_S (measured: data load ~3 s, policy load <0.1 s)
 
 
 def load_task(task_id: str) -> dict:
