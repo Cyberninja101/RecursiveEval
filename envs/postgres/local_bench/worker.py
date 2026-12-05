@@ -3,6 +3,7 @@
 import argparse
 import json
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -87,8 +88,24 @@ def verify(spec):
     return result
 
 
+def task_verifier(workload):
+    """Design tasks ship their own verify.py under tasks/<workload>/."""
+    import importlib.util
+    path = Path(__file__).resolve().parent / "tasks" / workload / "verify.py"
+    module_spec = importlib.util.spec_from_file_location(f"task_{workload}", path)
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module.verify
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--spec", required=True)
     args = parser.parse_args()
-    print(json.dumps(verify(json.loads(args.spec)), allow_nan=False))
+    spec = json.loads(args.spec)
+    if spec.get("workload") == "fanout":
+        # The candidate bundle arrives on stdin so its size is not limited by argv.
+        output = task_verifier("fanout")(spec, sys.stdin.read())
+    else:
+        output = verify(spec)
+    print(json.dumps(output, allow_nan=False))

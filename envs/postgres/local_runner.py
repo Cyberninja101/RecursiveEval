@@ -24,9 +24,15 @@ TRIAL_LABEL = "io.recursiveeval.trial"
 _RUNNER_LOCK = threading.Lock()
 
 
-def docker(*args, timeout=10, env=None, check=True):
+DESIGN_WORKLOADS = {"fanout"}           # tasks whose candidate includes a SQL bundle
+MAX_BUNDLE_BYTES = 120_000
+SCENARIO_KEYS = {"id", "rate_tps", "duration_s", "latency_cap_ms", "percentile"}
+DESIGN_SCENARIO_KEYS = SCENARIO_KEYS | {"freshness_s"}
+
+
+def docker(*args, timeout=10, env=None, check=True, input=None):
     return subprocess.run(["docker", *args], timeout=timeout, env=env, check=check,
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, input=input)
 
 
 def integer(value, name, *, minimum=1, maximum=2**63 - 1):
@@ -38,10 +44,19 @@ def integer(value, name, *, minimum=1, maximum=2**63 - 1):
 def validate(spec):
     if not isinstance(spec, dict):
         raise ValueError("spec must be a JSON object")
-    if spec.get("workload") != "W1":
-        raise ValueError("the local backend currently supports the W1 pgbench workload")
-    if spec.get("faults") or spec.get("bundle_path"):
-        raise ValueError("fault schedules and SQL bundles are unavailable in the local backend")
+    workload = spec.get("workload")
+    if workload != "W1" and workload not in DESIGN_WORKLOADS:
+        raise ValueError(f"the local backend supports W1 and {sorted(DESIGN_WORKLOADS)}")
+    if spec.get("faults"):
+        raise ValueError("fault schedules are unavailable in the local backend")
+    design = workload in DESIGN_WORKLOADS
+    if design != bool(spec.get("bundle_path")):
+        raise ValueError(f"{workload} requires bundle_path" if design else "W1 does not take a SQL bundle")
+    if design:
+        for name in ("params", "thresholds"):
+            if not isinstance(spec.get(name, {}), dict):
+                raise ValueError(f"{name} must be a JSON object")
+        integer(spec.get("settle_s", 5), "settle_s", minimum=0, maximum=600)
     for name in ("tier_spec", "loadgen_spec"):
         limits = spec.get(name)
         if not isinstance(limits, dict):
@@ -68,8 +83,10 @@ def validate(spec):
         if not isinstance(scenario_id, str) or not scenario_id or scenario_id in ids:
             raise ValueError("each scenario needs a unique non-empty id")
         ids.add(scenario_id)
-        if set(scenario) - {"id", "rate_tps", "duration_s", "latency_cap_ms", "percentile"}:
+        if set(scenario) - (DESIGN_SCENARIO_KEYS if design else SCENARIO_KEYS):
             raise ValueError(f"{scenario_id}: only steady-load scenarios are supported")
+        if "freshness_s" in scenario:
+            integer(scenario["freshness_s"], f"{scenario_id}.freshness_s", maximum=600)
         for name in ("rate_tps", "duration_s", "latency_cap_ms"):
             integer(scenario.get(name), f"{scenario_id}.{name}")
         percentile = scenario.get("percentile", 99)
@@ -91,6 +108,19 @@ def validate(spec):
     return {**normalized, **knobs.FIXED}
 
 
+def read_bundle(spec):
+    """The candidate SQL for a design task, read on the trusted side and sent over stdin."""
+    if not spec.get("bundle_path"):
+        return None
+    data = Path(spec["bundle_path"]).read_bytes()
+    if len(data) > MAX_BUNDLE_BYTES:
+        raise ValueError(f"bundle is larger than {MAX_BUNDLE_BYTES} bytes")
+    text = data.decode("utf-8")
+    if "\x00" in text:
+        raise ValueError("bundle contains a NUL byte")
+    return text
+
+
 def failure(status, error):
     return {"schema": SCHEMA, "ok": False, "status": status, "machine_seconds": 0.0,
             "scenarios": {}, "phases": {}, "checks": [], "invariant": None,
@@ -98,9 +128,12 @@ def failure(status, error):
 
 
 def prepare_images():
-    files = ("local_bench/Dockerfile", "local_bench/worker.py", "bench/pglog.py")
+    files = ["local_bench/Dockerfile", "local_bench/worker.py", "bench/pglog.py"]
+    files += sorted(str(path.relative_to(POSTGRES_DIR)) for path in (POSTGRES_DIR / "tasks").rglob("*")
+                    if path.is_file() and "__pycache__" not in path.parts)
     fingerprint = hashlib.sha256(POSTGRES_IMAGE.encode())
     for file in files:
+        fingerprint.update(file.encode())
         fingerprint.update((POSTGRES_DIR / file).read_bytes())
     verifier = f"recursiveeval-local-verifier:{fingerprint.hexdigest()[:16]}"
     if docker("image", "inspect", POSTGRES_IMAGE, check=False).returncode:
@@ -162,7 +195,8 @@ class LocalDockerBench:
     def _run(self, spec):
         try:
             settings = validate(spec)
-        except (ValueError, OverflowError) as error:
+            bundle = read_bundle(spec)
+        except (ValueError, OverflowError, OSError, UnicodeDecodeError) as error:
             return failure("artifact_error", str(error))
 
         try:
@@ -206,14 +240,17 @@ class LocalDockerBench:
             else:
                 pg_start_s = time.monotonic() - started
                 phase = "run verifier"
-                worker_spec = {key: spec[key] for key in
-                               ("scale", "clients", "jobs", "seed", "warmup_s", "scenarios")}
-                output = trial_docker("run", "--pull", "never", "--name", verifier, "--label", label,
-                                      "--network", network, *resource_args(spec["loadgen_spec"]),
+                keys = ["scale", "clients", "jobs", "seed", "warmup_s", "scenarios", "workload"]
+                if bundle is not None:
+                    keys += ["params", "thresholds", "settle_s"]
+                worker_spec = {key: spec[key] for key in keys if key in spec}
+                output = trial_docker("run", "--interactive", "--pull", "never", "--name", verifier,
+                                      "--label", label, "--network", network,
+                                      *resource_args(spec["loadgen_spec"]),
                                       "--env", "PGHOST=postgres", "--env", "PGDATABASE=bench",
                                       "--env", "PGUSER=postgres", "--env", "PGPASSWORD",
                                       verifier_image, "--spec", json.dumps(worker_spec),
-                                      env=password_env)
+                                      env=password_env, input=bundle or "")
                 worker_result = json.loads(output.stdout)
                 if not isinstance(worker_result, dict) or not {"ok", "status", "phases", "scenarios",
                                                                "checks", "errors", "invariant"} <= worker_result.keys():
@@ -251,6 +288,9 @@ def main():
     except (OSError, ValueError) as error:
         result = failure("artifact_error", f"cannot load spec: {error}")
     else:
+        if isinstance(spec, dict) and isinstance(spec.get("bundle_path"), str):
+            # A relative bundle path in a spec file is relative to that file.
+            spec["bundle_path"] = str((args.spec.parent / spec["bundle_path"]).resolve())
         result = LocalDockerBench().run(spec)
     report = json.dumps(result, indent=2, allow_nan=False) + "\n"
     if args.output:
