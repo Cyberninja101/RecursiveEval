@@ -17,6 +17,7 @@ from envs.postgres.backends import get_bench_backend
 from harness import REPO_ROOT
 from harness.gateway import create_app, make_upstream
 from harness.launchers import get_launcher
+from harness.local_cli import add_commands
 from harness.orchestrator import Orchestrator
 from harness.prices import DEFAULT_SHEET, PriceSheet
 from harness.server import GatewayServer
@@ -80,9 +81,10 @@ def family_task(args) -> dict:
     return o.load_task(args.task)
 
 
-def main(argv=None) -> None:
+def main(argv=None) -> int | None:
     ap = argparse.ArgumentParser(prog="allocbench")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    add_commands(sub)
 
     def common(p):
         p.add_argument("--regime", default="R1")
@@ -161,6 +163,11 @@ def main(argv=None) -> None:
     p.add_argument("--regime", default="R1")
 
     args = ap.parse_args(argv)
+    if hasattr(args, "local_handler"):
+        try:
+            return args.local_handler(args)
+        except (OSError, ValueError) as exc:
+            ap.error(str(exc))
     if args.cmd == "report":
         from harness.report import render, report
         print(render(report(Path(args.path), PriceSheet.load(args.prices, args.regime))))
@@ -216,4 +223,4 @@ def main(argv=None) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

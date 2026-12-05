@@ -1,0 +1,229 @@
+{
+  "schema": "recursiveeval.recorded_demo/1",
+  "tasks": [
+    {
+      "id": "PGD-FANOUT-01",
+      "workload": "fanout",
+      "baseline": "naive",
+      "workloads": [
+        {
+          "variant": "dev",
+          "seed": 7,
+          "trials": [
+            {
+              "candidate": "naive",
+              "tier": "S",
+              "seconds": 30,
+              "p99_ms": 1217.876,
+              "goodput_tps": 5.8,
+              "gate_passed": true,
+              "slo_met": false,
+              "quiet_compliance": null,
+              "quiet_target": null,
+              "source": "results/local/PGD-FANOUT-01/naive/dev_seed7.json"
+            },
+            {
+              "candidate": "reference",
+              "tier": "S",
+              "seconds": 30,
+              "p99_ms": 16.057,
+              "goodput_tps": 594.8666666666667,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": null,
+              "quiet_target": null,
+              "source": "results/local/PGD-FANOUT-01/reference/dev_seed7.json"
+            },
+            {
+              "candidate": "push_all",
+              "tier": "S",
+              "seconds": 30,
+              "p99_ms": 13.3,
+              "goodput_tps": 597.1333333333333,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": null,
+              "quiet_target": null,
+              "source": "results/local/PGD-FANOUT-01/push_all/dev_seed7.json"
+            }
+          ]
+        },
+        {
+          "variant": "celeb_heavy",
+          "seed": 7,
+          "trials": [
+            {
+              "candidate": "naive",
+              "tier": "S",
+              "seconds": 30,
+              "p99_ms": 822.143,
+              "goodput_tps": 48.86666666666667,
+              "gate_passed": true,
+              "slo_met": false,
+              "quiet_compliance": null,
+              "quiet_target": null,
+              "source": "results/local/PGD-FANOUT-01/naive/celeb_heavy_seed7.json"
+            },
+            {
+              "candidate": "reference",
+              "tier": "S",
+              "seconds": 30,
+              "p99_ms": 12.609,
+              "goodput_tps": 596.4666666666667,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": null,
+              "quiet_target": null,
+              "source": "results/local/PGD-FANOUT-01/reference/celeb_heavy_seed7.json"
+            },
+            {
+              "candidate": "push_all",
+              "tier": "S",
+              "seconds": 30,
+              "p99_ms": 25.833,
+              "goodput_tps": 587.9333333333333,
+              "gate_passed": true,
+              "slo_met": false,
+              "quiet_compliance": null,
+              "quiet_target": null,
+              "source": "results/local/PGD-FANOUT-01/push_all/celeb_heavy_seed7.json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PGD-TENANT-01",
+      "workload": "multitenant",
+      "baseline": "fcfs",
+      "workloads": [
+        {
+          "variant": "heavy",
+          "seed": 11,
+          "trials": [
+            {
+              "candidate": "fcfs",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 195.26836804220693,
+              "goodput_tps": 273.85,
+              "gate_passed": false,
+              "slo_met": false,
+              "quiet_compliance": 0.8375,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/fcfs/heavy_seed11.json"
+            },
+            {
+              "candidate": "reference",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 39.51518740473148,
+              "goodput_tps": 317.3,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": 0.9927,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/reference/heavy_seed11.json"
+            },
+            {
+              "candidate": "round_robin",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 83.28527979278988,
+              "goodput_tps": 304.9,
+              "gate_passed": false,
+              "slo_met": false,
+              "quiet_compliance": 0.9482,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/round_robin/heavy_seed11.json"
+            }
+          ]
+        },
+        {
+          "variant": "flood",
+          "seed": 11,
+          "trials": [
+            {
+              "candidate": "fcfs",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 1791.1039519692622,
+              "goodput_tps": 508.3,
+              "gate_passed": false,
+              "slo_met": false,
+              "quiet_compliance": 0.7803,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/fcfs/flood_seed11.json"
+            },
+            {
+              "candidate": "reference",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 50.55942922649592,
+              "goodput_tps": 600.45,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": 1.0,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/reference/flood_seed11.json"
+            },
+            {
+              "candidate": "round_robin",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 31.108002911651056,
+              "goodput_tps": 598.2,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": 0.9903,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/round_robin/flood_seed11.json"
+            }
+          ]
+        },
+        {
+          "variant": "burst",
+          "seed": 11,
+          "trials": [
+            {
+              "candidate": "fcfs",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 3119.2626599834057,
+              "goodput_tps": 180.8,
+              "gate_passed": false,
+              "slo_met": false,
+              "quiet_compliance": 0.3519,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/fcfs/burst_seed11.json"
+            },
+            {
+              "candidate": "reference",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 823.1857318962739,
+              "goodput_tps": 484.8,
+              "gate_passed": true,
+              "slo_met": true,
+              "quiet_compliance": 1.0,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/reference/burst_seed11.json"
+            },
+            {
+              "candidate": "round_robin",
+              "tier": "S",
+              "seconds": 20,
+              "p99_ms": 2626.7145054732737,
+              "goodput_tps": 233.85,
+              "gate_passed": false,
+              "slo_met": false,
+              "quiet_compliance": 0.4944,
+              "quiet_target": 0.99,
+              "source": "results/local/PGD-TENANT-01/round_robin/burst_seed11.json"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RecursiveEval: think or measure?</title>
 <meta name="description" content="RecursiveEval measures how efficiently self-improving loops turn dollars into service quality: by thinking (model tokens) or by measuring (verification runs).">
+<link rel="stylesheet" href="./demo.css">
+<script src="./demo.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
@@ -189,11 +191,41 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
   <div class="hud">
     <span>1UP <b>PILOT</b></span>
     <nav aria-label="Sections">
-      <a href="#play">HOW TO PLAY</a><a href="#scores">SCORES</a><a href="#coins">COINS</a><a href="#gate">GATE CHECK</a><a href="#stages">STAGES</a><a href="#status">STATUS</a>
+      <a href="#demo">DEMO</a><a href="#play">HOW TO PLAY</a><a href="#scores">SCORES</a><a href="#coins">COINS</a><a href="#gate">GATE CHECK</a><a href="#stages">STAGES</a><a href="#status">STATUS</a>
     </nav>
     <span>META BUDGET <b id="hud-credit">$-.--</b></span>
   </div>
 </div>
+
+<section class="wrap" id="demo" aria-labelledby="demo-title">
+  <div class="demo-panel">
+    <h2 id="demo-title">TRY RECURSIVEEVAL</h2>
+    <p class="demo-description">Compare a baseline and a candidate using recorded local Postgres trials.</p>
+    <p id="demo-status" role="status">Loading recorded trials…</p>
+    <div id="demo-content" hidden>
+      <div class="demo-controls">
+        <label for="demo-task">Task<select id="demo-task"></select></label>
+        <label for="demo-workload">Workload<select id="demo-workload"></select></label>
+        <label for="demo-candidate">Candidate<select id="demo-candidate"></select></label>
+      </div>
+      <div class="demo-comparison">
+        <table aria-label="Recorded comparison">
+          <thead>
+            <tr><th scope="col">Measurement</th><th scope="col" id="demo-baseline-label">Baseline</th><th scope="col" id="demo-choice-label">Candidate</th></tr>
+          </thead>
+          <tbody id="demo-values"></tbody>
+        </table>
+      </div>
+      <p class="demo-note" id="demo-context" aria-live="polite"></p>
+      <div class="demo-reproduce">
+        <code id="demo-command" aria-label="Command to run the selected trial locally"></code>
+        <button type="button" id="demo-copy">Copy CLI command</button>
+      </div>
+      <p class="demo-note"><a id="demo-baseline-source" href="https://github.com/Cyberninja101/RecursiveEval/tree/main/results/local">Baseline JSON</a> · <a id="demo-candidate-source" href="https://github.com/Cyberninja101/RecursiveEval/tree/main/results/local">Candidate JSON</a></p>
+    </div>
+    <noscript><p>JavaScript is required for the interactive comparison. <a href="https://github.com/Cyberninja101/RecursiveEval/tree/main/results/local">Read the recorded trials on GitHub.</a></p></noscript>
+  </div>
+</section>
 
 <header class="hero">
   <div class="wrap">

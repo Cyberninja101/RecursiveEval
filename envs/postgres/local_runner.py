@@ -385,20 +385,25 @@ class LocalDockerBench:
         return result
 
 
+def load_spec(path):
+    spec = json.loads(path.read_text())
+    if isinstance(spec, dict):
+        for key in ("bundle_path", "policy_path"):
+            if isinstance(spec.get(key), str):
+                spec[key] = str((path.parent / spec[key]).resolve())
+    return spec
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spec", required=True, type=Path, help="path to the resolved trial JSON")
     parser.add_argument("--output", type=Path, help="optional path for the same JSON printed to stdout")
     args = parser.parse_args()
     try:
-        spec = json.loads(args.spec.read_text())
+        spec = load_spec(args.spec)
     except (OSError, ValueError) as error:
         result = failure("artifact_error", f"cannot load spec: {error}")
     else:
-        for key in ("bundle_path", "policy_path"):
-            if isinstance(spec, dict) and isinstance(spec.get(key), str):
-                # A relative path in a spec file is relative to that file.
-                spec[key] = str((args.spec.parent / spec[key]).resolve())
         result = LocalDockerBench().run(spec)
     report = json.dumps(result, indent=2, allow_nan=False) + "\n"
     if args.output:
