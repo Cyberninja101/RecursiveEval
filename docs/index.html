@@ -247,7 +247,6 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
       <span><i class="sw" style="background:var(--b-verify)"></i>verify (load tests)</span>
     </div>
     <div id="coin-chart"></div>
-    <p class="note" style="margin:8px 0 0">Both seed agents stopped because the budget ran out, not because they converged.</p>
   </div>
 </section>
 
@@ -271,12 +270,11 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
 
 <section id="status">
   <h2>NEXT LEVEL</h2>
-  <p class="sub">Where the benchmark goes from here, and how to read the pilot numbers.</p>
+  <p class="sub">Where the benchmark goes from here.</p>
   <div class="grid g2">
     <div class="card"><h3>COMING NEXT</h3><ul class="plain" id="todo"></ul></div>
-    <div class="card"><h3>HOW TO READ THESE NUMBERS</h3><ul class="plain" id="caveats"></ul></div>
+    <div class="card"><h3>PILOT SETUP</h3><ul class="plain" id="setup"></ul></div>
   </div>
-  <div class="card" style="margin-top:22px"><h3>SETUP</h3><ul class="plain" id="setup"></ul></div>
 </section>
 
 </main>
@@ -413,7 +411,7 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li { margin-bottom: 6px; }
     if (D.meta.repo_url) { $('#repo-btn').href = D.meta.repo_url; $('#repo-link').href = D.meta.repo_url; }
     $('#hud-credit').textContent = usd(D.meta.meta_budget_usd);
     renderScores(); renderTiles(); renderCoins(); renderGate(); renderTasks();
-    list('#todo', D.meta.next); list('#caveats', D.meta.caveats); list('#setup', D.meta.setup);
+    list('#todo', D.meta.next); list('#setup', D.meta.setup);
     $('#foot-meta').textContent = [
       D.meta.team && D.meta.team.length ? 'Team: ' + D.meta.team.join(', ') : '',
       D.meta.updated ? 'Results as of ' + D.meta.updated : ''

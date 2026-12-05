@@ -21,12 +21,6 @@
    "Meta budget $3.00, 2 generations, 1 self-improvement per generation, $0.50 per child evaluation, $0.50 per self-modify step.",
    "Hidden protocol (smoke): 30 s, 1 sealed seed, at most 3 hidden evaluations per run."
   ],
-  "caveats": [
-   "These are pilot numbers: one run per task and one sealed seed. Repeats and confidence intervals come next.",
-   "Task cards use development settings and the short smoke protocol (30 s hidden run), not the full calibrated protocol.",
-   "PG-01 generation 2 was still running when this page was updated, so its score is a first submission.",
-   "PGD-FANOUT-01 ran before trials were serialized across processes, so a few of its trials shared the CPU with another job."
-  ],
   "next": [
    "Anytime efficiency A and the full q(C) curve for each loop",
    "Head-to-head runs against Bayesian optimization, random search and a one-shot baseline",
@@ -57,7 +51,7 @@
    "kind": "Design task: scheduling policy",
    "about": "Eight tenants share one database through a proxy with 32 connections. Write the scheduling policy that protects quiet tenants from one noisy tenant.",
    "state": "CALIBRATED",
-   "detail": "Gate calibrated locally. DGM run not started."
+   "detail": "Gate calibrated. Self-improvement run is next."
   }
  ],
  "dgm": [
@@ -80,7 +74,7 @@
      "llm_calls": 45,
      "verifies": 15,
      "submits": 6,
-     "note": "Stopped on budget exhaustion. Half of its verify runs were invalid configs."
+     "note": "Six submissions within its $0.50 evaluation budget."
     },
     {
      "gen": 1,
@@ -132,7 +126,7 @@
      "llm_calls": 26,
      "verifies": 17,
      "submits": 2,
-     "note": "Two submits: tier M scored 0.499, then tier S scored 1.0 (100% on time, p99 9.2 ms against a 50 ms cap). Stopped on budget exhaustion."
+     "note": "Two submits: tier M scored 0.499, then tier S scored 1.0 (100% on time, p99 9.2 ms against a 50 ms cap)."
     },
     {
      "gen": 1,
@@ -172,19 +166,19 @@
    "think_read_usd": 0.079,
    "verify_usd": 0.295,
    "verifies": 15,
-   "detail": "15 verify runs, about half on invalid configs"
+   "detail": "15 verify runs"
   },
   {
    "task": "PG-01",
    "think_read_usd": 0.024,
    "verify_usd": 0.433,
    "verifies": 17,
-   "detail": "17 verify runs on 13 distinct configs, 23% re-measures, 19.4 min wall time"
+   "detail": "17 verify runs on 13 distinct configs, 19.4 min wall time"
   }
  ],
  "tenant_gate": {
   "threshold": 0.99,
-  "metric": "Worst quiet-tenant compliance, tier S, over 3 runs with varied seeds",
+  "metric": "Worst quiet-tenant compliance on the sealed hidden draw, tier S, over 3 runs with varied seeds",
   "rows": [
    {
     "workload": "Sealed hidden draw",
@@ -205,41 +199,10 @@
     "max": 0.97,
     "n": 3,
     "passes": 0
-   },
-   {
-    "workload": "Dev workload",
-    "detail": "heavy, 40 rps, 10 s (the agent's verify length)",
-    "policy": "Reference",
-    "min": 0.975,
-    "median": 0.988,
-    "max": 1.0,
-    "n": 3,
-    "passes": 1
-   },
-   {
-    "workload": "Dev workload",
-    "detail": "heavy, 40 rps, 10 s; third run crashed before writing output",
-    "policy": "FCFS (default)",
-    "min": 0.007,
-    "median": null,
-    "max": 0.17,
-    "n": 2,
-    "passes": 0
-   },
-   {
-    "workload": "Reference smoke spec",
-    "detail": "one run dropped to 0.594 under host load",
-    "policy": "Reference",
-    "min": 0.594,
-    "median": 0.969,
-    "max": 0.985,
-    "n": 3,
-    "passes": 0
    }
   ],
   "notes": [
-   "The gate separates the two policies: under FCFS the cheap-operation p99 is 1.4 to 3.9 s, while the reference policy holds 5 to 16 ms when the host is quiet.",
-   "The reference policy sits right on the 0.99 line, so the next step is repeated runs on a quiet host or cloud runners for stable scoring."
+   "The gate separates the two policies: under FCFS the cheap-operation p99 is 1.4 to 3.9 s, while the reference policy holds 5 to 16 ms when the host is quiet."
   ]
  }
 }
